@@ -2,13 +2,23 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Correct relocated checkout remote and record Terminal access evidence
+
+- **Commit:** `a30a8934a750ab5970bb7711a1f663578ddb9065` (`Document PackwrightX terminal checkout fix [skip ci]`).
+- **Base:** `c3b5c248da47ac047ffd6ada18d3f0da25c06e41` (`ios-development` before this documentation update).
+- **Affected files:** `docs/development/STATUS.md`, `CHANGELOG.md`, `FINDINGS.md`, `TESTING.md`, and `HANDOFF.md`; local Git remote configuration in `~/Developer/PackwrightX/.git/config`.
+- **Rationale:** make the relocated build checkout independent of the protected Codex path and record the evidence behind the Terminal permission fix.
+- **Changes:** changed `origin` from the local Codex checkout path to `https://github.com/icbto09/PackwrightX.git`; fetched `ios-development` successfully and confirmed a clean fast-forward state. Documented the initial local-clone remote mistake and its correction, the Codex ACL metadata, and the limits of the Terminal UI check.
+- **Validation:** GitHub fetch exited successfully and reported up-to-date at `c3b5c248da47ac047ffd6ada18d3f0da25c06e41`; branch remained clean. No build, compilation, signing, or CI.
+- **Readiness:** the installed launcher now fetches GitHub directly and resolves under `~/Developer/PackwrightX`.
+
 ## 2026-12-30 — Relocate Mac build checkout outside Codex workspace
 
 - **Commit:** `f8ba01185e89ffd1ca5c1991bb4ea179b87a5689` (`Document PackwrightX checkout relocation [skip ci]`).
 - **Base:** `7a91d946f7d263d675819b6b8be9cbbb8741a399` (`ios-development` before this update).
 - **Affected files:** `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files; local clone at `~/Developer/PackwrightX`; local launcher symlink `~/packwrightx-build.sh`.
 - **Rationale:** resolve the user's Terminal `Operation not permitted` report without broadening macOS privacy permissions or weakening ACLs.
-- **Changes:** inspected the old symlink and path; created a local clone with full Git history at `~/Developer/PackwrightX`; copied the ignored `.build`, generated framework, and NativeAOT/Pkg `bin` and `obj` caches; repointed the home launcher symlink. The local clone initially inherited the protected Codex path as `origin`, which was corrected to the public GitHub repository and fetch-verified. The Codex workspace checkout remains available for Codex edits.
+- **Changes:** inspected the old symlink and path; created a local clone with full Git history at `~/Developer/PackwrightX`; copied the ignored `.build`, generated framework, and NativeAOT/Pkg `bin` and `obj` caches; repointed the home launcher symlink. The local clone initially inherited the protected Codex path as `origin`; this was corrected and documented in commit `a30a8934a750ab5970bb7711a1f663578ddb9065`. The Codex workspace checkout remains available for Codex edits.
 - **Validation:** clean branch and exact commit match; launcher symlink readable/executable; `bash ~/packwrightx-build.sh --help` exited 0 with the shell in the relocated checkout; SHA-256 comparisons passed for the existing IPA, NativeAOT dylib, framework binary, and stage-marker files. No ACLs or broad permissions were changed. No build or CI ran. Direct Terminal UI interaction was blocked by the computer-use tool policy, so actual user Terminal execution remains to be confirmed by the user's next normal build.
 - **Readiness:** launcher now resolves under `~/Developer`, outside the protected Codex workspace. The first normal launcher run remains user-started and will test Terminal's full Git/build path.
 
