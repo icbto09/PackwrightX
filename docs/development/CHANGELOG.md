@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — First NativeAOT publish and framework validation
 
-- **Commit:** exact hash to be added in the next ledger update after commit creation.
+- **Commit:** `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`).
 - **Base:** `72633786b3f8bb3c7f52bc79b6e690ace392dbf2` (`ios-development` before this update).
 - **Affected files:** `native/PackwrightX.NativeAOT/Exports.cs`, `src/Packwright.Pkg/Util/MemoryMapped.cs`, `scripts/build-ios-ipa.sh`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` documents.
 - **Rationale:** complete the authorized first `ios-arm64` NativeAOT publish, resolve all compile/AOT diagnostics without suppression, correct the framework packaging failure, and record binary/ABI/dependency evidence while keeping the full IPA and signing stages deferred.

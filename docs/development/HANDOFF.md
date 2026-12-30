@@ -53,7 +53,7 @@ Verified output: SDK `10.0.405`, RID `osx-arm64`; stage fingerprint `ae98f16eb77
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Source/preflight commit: `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`). The first NativeAOT build and framework validation have now passed; check this update's `[skip ci]` commit and push status.
+2. Latest source/build-validation commit: `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`). Confirm this commit and its ledger hash follow-up are pushed to `ios-development`.
 3. Do not start the unsigned SwiftUI/Xcode integration build without explicit authorization. The native-only build is already complete; keep signing and IPA steps deferred.
 4. After the app integration step is authorized and passes, use a user-provided local package for device validation. Never add it to Git or diagnostics.
 5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.

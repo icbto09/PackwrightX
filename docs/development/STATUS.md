@@ -4,6 +4,8 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
+**Latest source update:** `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`).
+
 **Readiness:** **NativeAOT-only build is validated.** The generated framework is ARM64, exports both declared C ABI functions, and uses the expected `@rpath` install ID. A repeat run resumed by skipping publish and framework packaging. **Ready for the next stage: SwiftUI/Xcode integration validation after explicit authorization.** No app build, signing setup, IPA build, or device test has run.
 
 ## Completed
