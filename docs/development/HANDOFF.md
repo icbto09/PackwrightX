@@ -15,7 +15,7 @@ PackwrightX adds a native SwiftUI iOS client while preserving the existing C# de
 
 ## Current repository work
 
-The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was created from it. The initial fetch found no `origin/ios-development` branch; remote `origin/main` was the baseline. Source and documentation changes are local until the authorized commit/push is completed in this session. The docs ledger hash must be backfilled after the implementation commit exists.
+The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was created from it. The initial fetch found no `origin/ios-development` branch; remote `origin/main` was the baseline. The Phase 1 source and documentation bootstrap is committed as `44df69a6bf341b5b2148500b3756d876edb2342f` (`Add PackwrightX iOS Phase 1 foundation [skip ci]`). The remote development branch is `origin/ios-development`.
 
 ### Implemented source scaffold
 

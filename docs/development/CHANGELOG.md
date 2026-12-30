@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Phase 1 foundation and documentation bootstrap
 
-- **Commit:** pending until the bootstrap change is committed; the exact source/documentation commit ID will be backfilled in the next ledger update.
+- **Commit:** `44df69a6bf341b5b2148500b3756d876edb2342f` (`Add PackwrightX iOS Phase 1 foundation [skip ci]`).
 - **Base:** `f5d7c3bd7254d04638d281331a56ea3998f55080` (`main` / `origin/main` at preparation time).
 - **Affected files:** `.gitignore`, `README.md`, `AGENTS.md`, `docs/IOS_PHASE1.md`, all seven files under `docs/development/`, `native/PackwrightX.NativeAOT/PackwrightX.NativeAOT.csproj`, `native/PackwrightX.NativeAOT/Exports.cs`, `ios/PackwrightX.xcodeproj/project.pbxproj`, `ios/PackwrightX.xcodeproj/xcshareddata/xcschemes/PackwrightX.xcscheme`, `ios/NativeABI/Info.plist`, `ios/NativeABI/PackwrightXNative.h`, `ios/NativeABI/module.modulemap`, `ios/ExportOptions.plist`, all four `ios/PackwrightX/*.swift` files, and `scripts/build-ios-ipa.sh`.
 - **Rationale:** establish a native SwiftUI shell, a narrow NativeAOT C interface to the existing package engine, local metadata parsing/logging, a resumable macOS IPA workflow, and permanent development records without rewriting the desktop UI or processing engine.
@@ -22,4 +22,4 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## Commit-hash maintenance note
 
-The initial bootstrap entry is written before its commit exists. Per `AGENTS.md`, its exact hash is to be added by the next ledger update after the commit is created. A commit cannot contain its own final object ID; the current documentation-maintenance commit is therefore also identified by Git history and the session handoff.
+The source/documentation bootstrap commit is recorded above. A commit cannot contain its own final object ID, so documentation-only ledger follow-ups are identified by Git history and the final session report; the next development ledger update should include their exact hashes.

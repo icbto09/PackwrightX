@@ -2,6 +2,8 @@
 
 **Phase:** Phase 1 — native iOS foundation and first backend slice.
 
+**Branch:** `ios-development` → `origin/ios-development`, based on `origin/main` at `f5d7c3bd7254d04638d281331a56ea3998f55080`.
+
 **Readiness for next build/test:** **No.** The source scaffold is ready for its first NativeAOT publish, but the Mac has no `dotnet` executable or .NET SDK. No valid Apple code-signing identities were found, so an installable IPA is also blocked on signing setup.
 
 ## Completed
