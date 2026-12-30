@@ -22,8 +22,30 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 - `xcrun --sdk iphoneos --show-sdk-version`: 27.3; simulator SDK also 27.3.
 - `swift --version`: Apple Swift 6.4.4, target `arm64-apple-macosx27.0.0`.
 - Xcode `clang`, `swift`, and SDK tools are present.
-- `dotnet --info`/`dotnet --version` could not run because `dotnet` is not found; no .NET SDK inventory or NativeAOT publish is available.
+- At the initial audit, `dotnet --info`/`dotnet --version` could not run because `dotnet` was not found; the SDK was installed in the follow-up recorded below.
 - `security find-identity -v -p codesigning` returned `0 valid identities found`.
+
+## Follow-up findings — 2026-12-30
+
+### Verified toolchain
+
+- The official Microsoft installer placed .NET SDK `10.0.405` under `/Users/nickolaswoodfy/.dotnet` using the `arm64` architecture. `dotnet --version` and `dotnet --list-sdks` report `10.0.405`; `file` and `xcrun lipo -archs` identify `/Users/nickolaswoodfy/.dotnet/dotnet` as ARM64. No project restore or compile was performed.
+- The build script now checks `$DOTNET_ROOT` and then `$HOME/.dotnet` when `dotnet` is not on `PATH`; it does not modify shell startup files.
+
+### Fingerprint correction
+
+- The NativeAOT project directly references only `src/Packwright.Pkg/Packwright.Pkg.csproj`, which has no project or NuGet references. The old fingerprint omitted this source tree, so edits to the actual parser could leave an old NativeAOT stage marker apparently current.
+- The corrected fingerprint includes the complete non-generated `Packwright.Pkg` tree, NativeAOT bridge/project, Swift app, ABI, Xcode project, export plist, build script, and bundled license notices. It prunes `bin`, `obj`, `.build`, DerivedData, workspace/user data, archives, app/framework/dSYM outputs, and excludes generated binary extensions.
+- This is a source/project-input fingerprint. It does not establish NativeAOT compatibility or validate restore assets.
+
+### Diagnostic privacy review
+
+- Before the correction, the app wrote `error.localizedDescription` into the persistent log for import and metadata failures. File-provider and I/O error descriptions can contain local file paths. The logger's own OSLog fallback also interpolated a localized error (marked private), which was unnecessary diagnostic detail.
+- Persisted failures now contain the stable operation label and reflected error type only. Localized error text remains available to the app UI but is not copied into persistent diagnostics or the OSLog fallback. No successful logging call includes the selected URL or path.
+
+### Build boundary
+
+- The Mac is prepared for a NativeAOT-only compilation, but no compilation has been authorized or run. Apple signing setup and full IPA work remain deferred until NativeAOT/backend validation is complete.
 
 ## Assumptions and unverified risks
 

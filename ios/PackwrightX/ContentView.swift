@@ -122,13 +122,13 @@ struct ContentView: View {
                     DiagnosticLog.write("INFO", "Package metadata read completed")
                 } catch {
                     errorMessage = error.localizedDescription
-                    DiagnosticLog.write("ERROR", "Package metadata read failed: \(error.localizedDescription)")
+                    DiagnosticLog.writeFailure("Package metadata read", error: error)
                 }
                 isReading = false
             }
         case .failure(let error):
             errorMessage = error.localizedDescription
-            DiagnosticLog.write("ERROR", "File selection failed: \(error.localizedDescription)")
+            DiagnosticLog.writeFailure("File selection", error: error)
         }
     }
 }

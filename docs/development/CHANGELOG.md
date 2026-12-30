@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — ARM64 .NET toolchain and NativeAOT preflight
+
+- **Commit:** exact hash to be added in the next ledger update after commit creation.
+- **Base:** `2116955e2254daf0b4709bfff199c71c3938849f` (`ios-development` before this update).
+- **Affected files:** `scripts/build-ios-ipa.sh`, `ios/PackwrightX/DiagnosticLog.swift`, `ios/PackwrightX/ContentView.swift`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven documents in `docs/development/`.
+- **Rationale:** prepare an accurate resumable NativeAOT stage, avoid persisting selected package paths through exception text, and record the installed ARM64 toolchain while holding all compilation until explicit authorization. Apple signing and full IPA work remain deferred until the backend validates.
+- **Changes:** installed the official .NET SDK `10.0.405` to `/Users/nickolaswoodfy/.dotnet`; updated the script to discover that user-local installation. Fingerprinting now hashes the native project, referenced `src/Packwright.Pkg` project tree, Swift/ABI/Xcode inputs, script, and bundled license files, with generated folders and binaries excluded. Diagnostic failures now record operation and error type only; detailed error text remains UI-only.
+- **Validation:** SDK version and `--list-sdks` report `10.0.405`; `dotnet --info` reports RID `osx-arm64` and host architecture `arm64`; `file` and `xcrun lipo -archs` also report ARM64. Shell syntax and diff whitespace checks passed. The exact fingerprint file-list check selected 67 files, included `PkgPackage.cs`, and found no generated paths or binary artifacts. Logging call-site review found localized descriptions only in UI assignments, not persisted messages. Initial Swift syntax check remains the only Swift parser evidence; it was not rerun. No restore, compile, publish, Xcode build, signing setup, IPA export, device test, or CI was run.
+- **Readiness:** prepared for a first NativeAOT-only compilation after explicit authorization. NativeAOT compatibility is unverified. Do not configure signing or run the full IPA workflow until backend validation passes.
+
 ## 2026-12-30 — Phase 1 foundation and documentation bootstrap
 
 - **Commit:** `44df69a6bf341b5b2148500b3756d876edb2342f` (`Add PackwrightX iOS Phase 1 foundation [skip ci]`).

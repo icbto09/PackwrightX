@@ -16,9 +16,13 @@ Before finishing any meaningful code change, test, build, or technical discovery
 
 Keep verified results, assumptions, and untested work distinct. Include exact commit hashes and build identifiers when available. Preserve detailed evidence in the supporting files and keep `STATUS.md` short. Update documentation alongside changes, not as an afterthought in a later phase.
 
+- Diagnostic logs must not persist selected file URLs/paths, exception messages, package contents, or other user data. Log stable operation names and error types only; detailed errors may be shown in the UI without copying them to persistent diagnostics.
+- Resumable build fingerprints must hash the complete source and project input closure for each build stage, including referenced backend project sources, while pruning generated directories (`bin`, `obj`, `.build`, `DerivedData`, and equivalent output folders) and excluding generated binaries.
+
 ## Build, CI, and data handling
 
 - Do not start CI, `dotnet publish`, Xcode builds/archives, IPA export, or other full application builds without explicit user approval.
+- Do not configure Apple signing or run the full IPA workflow until the NativeAOT backend has been validated.
 - Preserve the single-script macOS IPA workflow in `scripts/build-ios-ipa.sh`; document changes to it.
 - Use `[skip ci]` in every commit message.
 - Never commit game files, package samples, user data, credentials, provisioning profiles, signing keys, or sensitive diagnostic output. Keep package processing local.

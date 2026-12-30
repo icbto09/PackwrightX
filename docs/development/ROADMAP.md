@@ -11,9 +11,9 @@
 
 ### Outstanding, priority order
 
-1. Install/verify .NET 10 SDK on Mac mini; publish native-only and resolve all AOT/trim warnings.
+1. **Toolchain preflight complete:** .NET SDK `10.0.405` is installed and verified ARM64. After explicit authorization, publish native-only and resolve all AOT/trim warnings.
 2. Type-check/link the Swift module and validate framework ARM64 exports/load commands.
-3. Configure signing identity/team and bundle ID; obtain approval for full IPA archive/export.
+3. After NativeAOT/backend validation, configure signing identity/team and bundle ID; obtain approval for full IPA archive/export.
 4. Install on a device and parse supplied local CNT-backed PKG metadata; record memory and failure behavior.
 5. Decide whether to wire header-only retail FIH parsing through an AOT-safe lower-level seam.
 6. Define stream/storage operation contracts and prototype bounded read/write without changing desktop behavior.
@@ -50,5 +50,6 @@
 ## Non-goals until separately approved
 
 - No CI or full application build without explicit user approval.
+- No Apple signing setup or full IPA compilation until the NativeAOT backend validates.
 - No game files, credentials, signing keys, or private provisioning data in Git or logs.
 - No rewrite of upstream desktop processing code merely to avoid an AOT warning; investigate and document the smallest compatible seam first.

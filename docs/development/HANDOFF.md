@@ -40,19 +40,19 @@ The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was c
 
 ## Toolchain and build state
 
-Observed Mac mini toolchain: Xcode 27.3 build 27C47; iOS device/simulator SDK 27.3; Swift 6.4.4; Xcode clang/install-name tools present. `dotnet` was not found. Signing inventory returned zero identities.
+Observed Mac mini toolchain: Xcode 27.3 build 27C47; iOS device/simulator SDK 27.3; Swift 6.4.4; Xcode clang/install-name tools present. .NET SDK `10.0.405` was installed using Microsoft's official installer at `/Users/nickolaswoodfy/.dotnet`; `dotnet --version` and `--list-sdks` report 10.0.405, while `file` and `xcrun lipo -archs` report the host executable as ARM64. The build script can find this user-local SDK when it is not on `PATH`. An earlier signing inventory returned zero identities; signing setup is deferred.
 
-Static-only checks passed: shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace check. Xcode listing emitted sandbox cache/simulator permission warnings but exited successfully. No .NET compile, NativeAOT publish, application build/archive, IPA export, automated test, simulator/device test, or CI has run. Treat NativeAOT compatibility and app behavior as unverified.
+The original scaffold passed static-only checks: shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace check. Xcode listing emitted sandbox cache/simulator permission warnings but exited successfully. This follow-up corrects the build fingerprint to include `src/Packwright.Pkg` plus bridge/UI/ABI/Xcode/license inputs and to omit generated directories and artifacts. It also removes raw localized error messages from persisted diagnostics; only operation label and error type are logged. Current follow-up static checks are listed in `TESTING.md`. No .NET restore/compile/publish, Xcode build/archive, IPA export, automated test, simulator/device test, or CI has run. Treat NativeAOT compatibility and app behavior as unverified.
 
-**Ready for next build/test: no.** First blocker is installing/verifying .NET 10. The full IPA additionally needs a team, bundle ID, and signing identity/profile. See `STATUS.md` and `TESTING.md` for current state.
+**Ready for next build/test:** prepared for a first NativeAOT-only build after explicit user authorization. NativeAOT compatibility is unverified. Do not configure Apple signing or run full IPA compilation until the backend validates. See `STATUS.md` and `TESTING.md` for current state.
 
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Complete commit/push synchronization for the current source/docs changes with `[skip ci]`; remote development branch did not exist at initial fetch. Record exact hashes in `CHANGELOG.md`, then update `STATUS.md` to match remote state.
-3. Do not build until the user explicitly approves. Once approved and .NET 10 is installed, start with `scripts/build-ios-ipa.sh --native-only` and preserve all AOT warnings/logs. Do not suppress warnings.
-4. Only after the native stage is clean, configure signing and get approval for full archive/export. Use a user-provided local package to validate. Never add it to Git or diagnostics.
-5. Update STATUS, CHANGELOG, ARCHITECTURE, FINDINGS, TESTING, ROADMAP, and HANDOFF alongside each meaningful change/discovery.
+2. Verify this update is committed and pushed to `ios-development` using a commit message containing `[skip ci]`; update the changelog with known exact commit hashes in the next ledger update.
+3. Do not build until the user explicitly approves. Then start with `scripts/build-ios-ipa.sh --native-only` and preserve all AOT warnings/logs. Do not suppress warnings.
+4. Only after the native stage validates, configure signing and get approval for full archive/export. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
+5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.
 
 ## Design boundaries and next decisions
 

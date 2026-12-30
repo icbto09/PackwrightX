@@ -15,7 +15,7 @@ The iOS frontend is SwiftUI and has no Avalonia dependency or managed runtime ho
 
 The C ABI currently provides `pwx_abi_version` and `pwx_pkg_read_metadata_json`. The metadata function takes a NUL-terminated UTF-8 path, caller-owned output buffer, capacity, and required-capacity pointer. It returns stable integer statuses and a UTF-8 JSON envelope. JSON is source-generated with `System.Text.Json` metadata. No managed object, Swift struct, or allocator-owned pointer crosses the boundary.
 
-The Swift layer decodes a package summary and selected metadata entries. Parsing is off the UI thread. The selected document URL's security scope is acquired and released around the native operation. Processing and logs remain local. App Support contains a rotating diagnostics log; package contents are not logged.
+The Swift layer decodes a package summary and selected metadata entries. Parsing is off the UI thread. The selected document URL's security scope is acquired and released around the native operation. Processing and logs remain local. App Support contains a rotating diagnostics log; package contents, selected paths, URLs, and exception messages are not persisted. Failure records contain a stable operation label and reflected error type. The detailed localized error may still be presented in the UI.
 
 ## Dependency decisions
 
@@ -27,11 +27,13 @@ The Swift layer decodes a package summary and selected metadata entries. Parsing
 
 ## Interop and failure handling
 
-`PackwrightXNative.h` is the C source of truth for function signatures and status values. ABI additions must be versioned, documented, and mirrored in Swift. The C boundary catches ordinary managed exceptions and returns the exception type/message in JSON with a nonzero backend status; it does not suppress AOT compiler warnings. Swift treats invalid status, malformed JSON, missing output, and backend error as visible failures and writes local diagnostic events.
+`PackwrightXNative.h` is the C source of truth for function signatures and status values. ABI additions must be versioned, documented, and mirrored in Swift. The C boundary catches ordinary managed exceptions and returns the exception type/message in JSON with a nonzero backend status; it does not suppress AOT compiler warnings. Swift may show backend error text in the UI. Persistent diagnostics record only the operation and error type, and must not copy the JSON message, selected URL/path, or package data.
 
 ## Build and packaging
 
-`scripts/build-ios-ipa.sh` is the one macOS entry point. `--native-only` publishes and packages the framework without signing. The full flow archives the SwiftUI target and exports a development IPA. Stage markers use source/toolchain fingerprints so successful stages can be resumed. `DEVELOPMENT_TEAM` and a unique `BUNDLE_ID` are needed for IPA export. Build products and the generated framework are gitignored. Never add user packages, game files, signing material, or credentials to the repository.
+`scripts/build-ios-ipa.sh` is the one macOS entry point. `--native-only` publishes and packages the framework without signing. The full flow archives the SwiftUI target and exports a development IPA. Stage markers use source/toolchain fingerprints so successful stages can be resumed. The native fingerprint covers the bridge, the directly referenced `src/Packwright.Pkg` project source/configuration, Swift/ABI/Xcode inputs, build script, and bundled license notices. `bin`, `obj`, `.build`, DerivedData, archive/app/framework outputs, and generated binaries are excluded. The script locates a user-local SDK under `$DOTNET_ROOT` or `$HOME/.dotnet` when `dotnet` is not on `PATH`. `DEVELOPMENT_TEAM` and a unique `BUNDLE_ID` are needed for IPA export. Build products and the generated framework are gitignored. Never add user packages, game files, signing material, or credentials to the repository.
+
+The verified Mac installation is .NET SDK `10.0.405` at `/Users/nickolaswoodfy/.dotnet`, with an ARM64 Mach-O host. No restore or compilation has been run. Apple signing configuration and full IPA compilation are intentionally deferred until the NativeAOT backend has validated.
 
 Microsoft documents shared NativeAOT libraries and packaging iOS shared libraries in a framework; the static-library route is not selected. See [Create and consume custom frameworks](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ios-like-platforms/creating-and-consuming-custom-frameworks) and [Building native libraries](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/libraries).
 

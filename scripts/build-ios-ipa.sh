@@ -51,6 +51,18 @@ if [[ ! "$BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
     exit 2
 fi
 
+if ! command -v dotnet >/dev/null 2>&1; then
+    USER_DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
+    if [[ ! -x "$USER_DOTNET_ROOT/dotnet" && -x "$HOME/.dotnet/dotnet" ]]; then
+        USER_DOTNET_ROOT="$HOME/.dotnet"
+    fi
+    if [[ -x "$USER_DOTNET_ROOT/dotnet" ]]; then
+        export DOTNET_ROOT="$USER_DOTNET_ROOT"
+        PATH="$USER_DOTNET_ROOT:$PATH"
+        export PATH
+    fi
+fi
+
 command -v dotnet >/dev/null 2>&1 || { echo ".NET 10 SDK is required but dotnet was not found." >&2; exit 2; }
 command -v xcodebuild >/dev/null 2>&1 || { echo "Xcode command line tools are required but xcodebuild was not found." >&2; exit 2; }
 command -v install_name_tool >/dev/null 2>&1 || { echo "Xcode install_name_tool was not found." >&2; exit 2; }
@@ -67,12 +79,25 @@ source_fingerprint() {
     {
         find \
             "$ROOT/native/PackwrightX.NativeAOT" \
+            "$ROOT/src/Packwright.Pkg" \
             "$ROOT/ios/PackwrightX" \
             "$ROOT/ios/NativeABI" \
             "$ROOT/ios/PackwrightX.xcodeproj" \
             "$ROOT/ios/ExportOptions.plist" \
             "$ROOT/scripts/build-ios-ipa.sh" \
-            -type f -print \
+            "$ROOT/LICENSE" \
+            "$ROOT/THIRD_PARTY_NOTICES.md" \
+            \( -type d \( \
+                -name .git -o -name bin -o -name obj -o -name .build \
+                -o -name DerivedData -o -name xcuserdata -o -name project.xcworkspace \
+                -o -name publish -o -name artifacts -o -name out \
+                -o -name '*.xcarchive' -o -name '*.app' -o -name '*.framework' \
+                -o -name '*.dSYM' \
+            \) -prune \) -o \
+            \( -type f \
+                ! -name '*.ipa' ! -name '*.dylib' ! -name '*.a' ! -name '*.o' \
+                ! -name '*.d' ! -name '*.dll' ! -name '*.pdb' ! -name '*.class' \
+                -print \) \
             | LC_ALL=C sort \
             | while IFS= read -r source_file; do shasum -a 256 "$source_file"; done
         printf 'dotnet=%s\nxcode=%s\nios-sdk=%s\n' \

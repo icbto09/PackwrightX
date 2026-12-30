@@ -14,7 +14,7 @@ The initial backend operation calls the existing `Packwright.Pkg.Reader.PkgPacka
 
 The NativeAOT project references `Packwright.Pkg` directly. It does not reference the desktop app, Core, Containers, or UFS2 in this first slice, which keeps the AOT dependency graph focused on the existing package engine.
 
-The app presents the system file importer, holds the selected URL's security-scoped access while parsing, and displays the package kind, content ID, size, and metadata entries. Package bytes stay on device. The persistent log is stored under the app's Application Support directory; it records operation events and errors, not package contents.
+The app presents the system file importer, holds the selected URL's security-scoped access while parsing, and displays the package kind, content ID, size, and metadata entries. Package bytes stay on device. The persistent log is stored under the app's Application Support directory; it records operation events and error types, never package contents, selected paths, URLs, or localized exception messages. Detailed error text may be shown in the app UI.
 
 The NativeAOT library is a shared library because .NET's native library guidance documents shared libraries as the supported NativeAOT library mode and packages the iOS `.dylib` in a framework for Xcode. It is not a static library. [Microsoft's iOS-like framework guide](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ios-like-platforms/creating-and-consuming-custom-frameworks) documents this framework packaging path, and [the NativeAOT library overview](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/libraries) says only shared libraries are officially supported.
 
@@ -45,7 +45,7 @@ The single entry point supports a first NativeAOT-only pass without signing cred
 DEVELOPMENT_TEAM=YOURTEAMID BUNDLE_ID=your.unique.bundle.id ./scripts/build-ios-ipa.sh
 ```
 
-The script resumes completed stages when their source/toolchain fingerprint matches. `--native-only` publishes `ios-arm64`, packages the shared library and C module as `PackwrightXNative.framework`, and checks the framework architecture. The full invocation also archives the SwiftUI app and exports a development IPA. Per-stage output is kept under `.build/ios-arm64/logs/`. `--force` reruns all stages. Build outputs and the generated framework are ignored by Git.
+The script resumes completed stages when their source/toolchain fingerprint matches. The fingerprint includes the complete non-generated source/configuration tree of the directly referenced `src/Packwright.Pkg` project along with the NativeAOT bridge, SwiftUI app, ABI, Xcode project, build script, and bundled license files. It prunes `bin`, `obj`, `.build`, DerivedData, workspaces/user data, archives, apps, frameworks, dSYMs, and generated binaries. The script finds a user-local .NET install under `$DOTNET_ROOT` or `$HOME/.dotnet` when `dotnet` is not already on `PATH`. `--native-only` publishes `ios-arm64`, packages the shared library and C module as `PackwrightXNative.framework`, and checks the framework architecture. The full invocation also archives the SwiftUI app and exports a development IPA. Per-stage output is kept under `.build/ios-arm64/logs/`. `--force` reruns all stages. Build outputs and the generated framework are ignored by Git.
 
 Toolchain observed on the Mac mini on 2026-12-30:
 
@@ -53,10 +53,10 @@ Toolchain observed on the Mac mini on 2026-12-30:
 - iOS device and simulator SDK 27.3.
 - Apple Swift 6.4.4, target `arm64-apple-macosx27.0.0`.
 - Xcode `clang` and `install_name_tool` available.
-- `dotnet` is not installed or on `PATH`; no .NET SDK or NativeAOT runtime pack is available to this checkout.
+- .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet`. `dotnet --version` and `--list-sdks` report `10.0.405`; `file` and `xcrun lipo -archs` identify its host executable as ARM64.
 - `security find-identity -v -p codesigning` reports zero valid code-signing identities.
 
-The source is prepared for the first build, but the NativeAOT publish is blocked until a .NET 10 SDK is installed. A device IPA also requires a configured Apple Developer team, a unique bundle identifier, and a usable signing identity/profile. This checkout has not attempted signing or provisioning.
+The first NativeAOT-only stage is prepared and awaits explicit user authorization; SDK presence is not proof of AOT compatibility. Apple signing setup and full IPA compilation are deferred until the backend validates. A device IPA will also require a configured Apple Developer team, a unique bundle identifier, and a usable signing identity/profile. This checkout has not attempted signing or provisioning.
 
 No .NET publish, Xcode build/archive, IPA export, CI job, or test suite was run for this preparation pass.
 
@@ -74,10 +74,10 @@ The repository's GPL-3.0 license and existing third-party notices continue to ap
 
 ## Remaining Phase 1 work
 
-1. Install and verify the .NET 10 SDK on the Mac mini.
-2. Configure the Apple Developer team and unique app bundle identifier for the intended device IPA.
-3. Run the first NativeAOT publish and resolve every compatibility warning or error without suppression.
-4. Archive/export and install the ARM64 IPA on a device; parse a locally supplied package and inspect the persistent diagnostic log.
-5. Validate the real package corpus and edge cases after the user supplies local samples. Do not add those samples to the repository.
+1. After explicit approval, run the first NativeAOT-only publish and resolve every compatibility warning or error without suppression.
+2. Validate the native framework output and ABI exports. Keep exact tool and artifact evidence in `docs/development/TESTING.md`.
+3. Only after backend validation, configure the Apple Developer team and unique app bundle identifier; get approval before full IPA compilation/export.
+4. Install the ARM64 IPA on a device; parse a locally supplied package and inspect path-free persistent diagnostics.
+5. Validate real package classes and edge cases after the user supplies local samples. Do not add samples to the repository.
 6. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
 7. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.

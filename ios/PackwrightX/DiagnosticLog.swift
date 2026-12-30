@@ -6,6 +6,11 @@ enum DiagnosticLog {
     private static let systemLog = Logger(subsystem: "org.packwrightx.ios", category: "diagnostics")
     private static let maximumLogSize = 2_000_000
 
+    static func writeFailure(_ operation: String, error: Error) {
+        let errorType = String(reflecting: type(of: error))
+        write("ERROR", "\(operation) failed (error type: \(errorType))")
+    }
+
     static func write(_ level: String, _ message: String) {
         queue.sync {
             let line = "\(ISO8601DateFormatter().string(from: Date())) [\(level)] \(message)\n"
@@ -39,7 +44,8 @@ enum DiagnosticLog {
                     try data.write(to: logURL, options: .atomic)
                 }
             } catch {
-                systemLog.error("Could not write diagnostics.log: \(error.localizedDescription, privacy: .private)")
+                let errorType = String(reflecting: type(of: error))
+                systemLog.error("Could not write diagnostics.log (error type: \(errorType, privacy: .public))")
             }
         }
     }
