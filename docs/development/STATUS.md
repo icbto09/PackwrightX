@@ -10,7 +10,7 @@
 
 **Cache note:** the current local stage marker (`238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`) uses the prior combined fingerprint. The first launcher build will likely republish NativeAOT once to establish the new backend-only marker; later SwiftUI-only changes will leave that marker current.
 
-**Mac checkout:** the build launcher now points to `~/Developer/PackwrightX`, outside the Codex workspace. The relocated checkout is clean at the same commit and has the existing `.build`, NativeAOT/Pkg `bin` and `obj`, and generated framework caches. The home launcher `--help` path succeeds from that checkout; no normal build command was run.
+**Mac checkout:** the build launcher now points to `~/Developer/PackwrightX`, outside the Codex workspace, with `origin` set to the GitHub repository. The relocated checkout is clean and tracks `origin/ios-development`; the existing `.build`, NativeAOT/Pkg `bin` and `obj`, and generated framework caches are preserved. The home launcher `--help` path succeeds from that checkout; no normal build command was run.
 
 ## Completed
 
