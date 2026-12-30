@@ -65,7 +65,7 @@ The current generated native/framework marker is the old combined value `238d2bd
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Confirm the latest local-launcher and documentation commits are pushed to `ios-development`; use the exact commit IDs in the changelog follow-up.
+2. Confirm launcher commit `f369a528c8e63aa95380d020f86cf1c789890fa5` and its changelog hash follow-up are pushed to `ios-development`.
 3. Do not invoke `~/packwrightx-build.sh` while performing static work; its normal path compiles. The user requested that they start the first launcher build themselves.
 4. The existing unsigned SwiftUI/Xcode integration build and unsigned IPA packaging passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
 5. Use a user-provided local package for device validation. Never add it to Git or diagnostics.

@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Local launcher and artifact management
 
-- **Commit:** to be recorded in the immediate documentation follow-up after this change is committed.
+- **Commit:** `f369a528c8e63aa95380d020f86cf1c789890fa5` (`Add local PackwrightX build launcher [skip ci]`).
 - **Base:** `bd1e2b58192a51290786b02f39eaf33d61037cf6` (`ios-development` before this update).
 - **Affected files:** `scripts/packwrightx-build.sh`, `scripts/build-ios-ipa.sh`, `README.md`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files; local installation at `~/packwrightx-build.sh` and local directories under `~/PackwrightX-Artifacts/`.
 - **Rationale:** provide a safe one-command local build path with resumable stages and durable, auditable IPA artifacts while keeping all build output on the Mac mini.

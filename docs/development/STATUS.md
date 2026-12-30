@@ -4,7 +4,7 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest source update:** `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`).
+**Latest source update:** `f369a528c8e63aa95380d020f86cf1c789890fa5` (`Add local PackwrightX build launcher [skip ci]`).
 
 **Readiness:** **Local launcher is ready for a user-started build.** It updates only a clean, non-ahead `ios-development` checkout, preserves resumable stages, and archives successful unsigned IPAs locally. No build was started while implementing it. The existing app and unsigned IPA integration has passed, but an unsigned IPA still needs re-signing before iOS can install it. No iPhone installation or functional package test has run.
 
