@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Unsigned SwiftUI integration and IPA packaging
 
-- **Commit:** exact hash to be added in the next ledger update after commit creation.
+- **Commit:** `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`).
 - **Base:** `251bd45284bee49997b7258d8351ae1481c6054b` (`ios-development` before this update).
 - **Affected files:** `ios/PackwrightX.xcodeproj/project.pbxproj`, `scripts/build-ios-ipa.sh`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
 - **Rationale:** complete the authorized Swift 6 iOS app/framework link, verify the actual ARM64 Mach-O deployment versions and embedded framework dependency, preserve resumable build stages, and provide an unsigned IPA package for a future sideloading re-signer without setting up Apple signing.

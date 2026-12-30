@@ -4,6 +4,8 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
+**Latest source update:** `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`).
+
 **Readiness:** **SwiftUI/Xcode integration and unsigned IPA packaging passed.** The app links the NativeAOT framework for arm64. The app Mach-O minimum is iOS 17.0; the embedded framework Mach-O minimum is iOS 12.2. The generated IPA is unsigned and must be re-signed by a sideloading tool before iOS can install it. No iPhone installation or functional package test has run.
 
 ## Completed

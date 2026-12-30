@@ -55,7 +55,7 @@ Build identifiers and artifact hashes, including Xcode build description signatu
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Latest source/build-validation commit: `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`). Confirm this commit and its ledger hash follow-up are pushed to `ios-development`.
+2. Latest source/build-validation commit: `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`). Confirm this commit and its ledger hash follow-up are pushed to `ios-development`.
 3. The unsigned SwiftUI/Xcode integration build and unsigned IPA packaging have passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
 4. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
 5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.
