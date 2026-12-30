@@ -1,6 +1,6 @@
 # PackwrightX iOS Phase 1
 
-**Status:** the first NativeAOT-only publish and framework packaging passed. The SwiftUI app has not been built, signed, or run.
+**Status:** NativeAOT publishing, unsigned SwiftUI/Xcode linking, and unsigned IPA packaging passed. No app signing, iPhone installation, or functional package test has run.
 
 **Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
@@ -45,7 +45,7 @@ The single entry point supports a first NativeAOT-only pass without signing cred
 DEVELOPMENT_TEAM=YOURTEAMID BUNDLE_ID=your.unique.bundle.id ./scripts/build-ios-ipa.sh
 ```
 
-The script resumes completed stages when their source/toolchain fingerprint matches. The fingerprint includes the complete non-generated source/configuration tree of the directly referenced `src/Packwright.Pkg` project along with the NativeAOT bridge, SwiftUI app, ABI, Xcode project, build script, and bundled license files. It prunes `bin`, `obj`, `.build`, DerivedData, workspaces/user data, archives, apps, frameworks, dSYMs, and generated binaries. The script finds a user-local .NET install under `$DOTNET_ROOT` or `$HOME/.dotnet` when `dotnet` is not already on `PATH`. `--native-only` publishes `ios-arm64`, packages the shared library and C module as `PackwrightXNative.framework`, and checks the framework architecture. The full invocation also archives the SwiftUI app and exports a development IPA. Per-stage output is kept under `.build/ios-arm64/logs/`. `--force` reruns all stages. Build outputs and the generated framework are ignored by Git.
+The script resumes completed stages when their source/toolchain fingerprint matches. The fingerprint includes the complete non-generated source/configuration tree of the directly referenced `src/Packwright.Pkg` project along with the NativeAOT bridge, SwiftUI app, ABI, Xcode project, build script, and bundled license files. It prunes `bin`, `obj`, `.build`, DerivedData, workspaces/user data, archives, apps, frameworks, dSYMs, and generated binaries. The script finds a user-local .NET install under `$DOTNET_ROOT` or `$HOME/.dotnet` when `dotnet` is not already on `PATH`. `--native-only` publishes `ios-arm64`, packages the shared library and C module as `PackwrightXNative.framework`, and checks the framework architecture. `--unsigned-app-only` builds/links the SwiftUI target without signing; `--unsigned-ipa` additionally packages `Payload/PackwrightX.app` as an unsigned IPA for a later sideloading re-signing tool. Neither mode configures provisioning or signing. The default full invocation archives the SwiftUI app and exports a signed development IPA. Per-stage output is kept under `.build/ios-arm64/logs/`. `--force` reruns all stages. Build outputs and the generated framework are ignored by Git.
 
 Toolchain observed on the Mac mini on 2026-12-30:
 
@@ -56,9 +56,9 @@ Toolchain observed on the Mac mini on 2026-12-30:
 - .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet`. `dotnet --version` and `--list-sdks` report `10.0.405`; `file` and `xcrun lipo -archs` identify its host executable as ARM64.
 - `security find-identity -v -p codesigning` reports zero valid code-signing identities.
 
-The NativeAOT-only stage passed. Framework binary SHA-256 is `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`; the native/framework stage fingerprint is `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`. `nm` confirmed both C ABI exports and `otool -L` showed only Apple system dependencies, with no CoreCLR/hostfxr. The Xcode app target has not been built. Apple signing and full IPA compilation remain deferred by instruction. A device IPA will require a configured Apple Developer team, unique bundle identifier, and usable signing identity/profile; this checkout has not attempted signing or provisioning.
+The NativeAOT-only stage and unsigned SwiftUI/Xcode app build passed. Framework binary SHA-256 is recorded in `TESTING.md`. The app Mach-O is arm64 with minimum iOS 17.0; the embedded framework Mach-O is arm64 with minimum iOS 12.2. `nm`/`otool` confirmed Swift references to both C ABI exports and the embedded `@rpath` dependency. The unsigned IPA has no `_CodeSignature` directory and requires a sideloading tool to re-sign before iOS installation. No signing identity or provisioning profile was configured.
 
-The `--native-only` script was rerun and skipped both completed stages, confirming resume behavior. No Xcode app build/archive, IPA export, CI job, device run, or test suite was run.
+The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming resume behavior. No signed archive/export, CI job, device run, or functional package test was run. One visible nonfatal Xcode warning remains because AppIntents metadata extraction is skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
 
 ## Future interfaces
 
@@ -74,8 +74,8 @@ The repository's GPL-3.0 license and existing third-party notices continue to ap
 
 ## Remaining Phase 1 work
 
-1. After explicit approval, build the iOS app target unsigned and validate Swift module import/link against the generated framework.
-2. Use an authorized local device workflow to parse a user-provided package and inspect path-free diagnostics; no package sample belongs in the repository.
-3. Only when separately authorized, configure Apple signing and build/export the full IPA.
+1. Select an authorized sideloading tool and re-sign the unsigned IPA outside the repository; no signing credentials belong in Git.
+2. Install on an ARM64 iPhone, parse a user-provided local package, and record path-free diagnostics, memory observations, and device/build identifiers.
+3. Only when separately authorized, configure Apple signing and run the signed IPA workflow.
 4. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
 5. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.

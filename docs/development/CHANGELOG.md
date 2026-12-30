@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Unsigned SwiftUI integration and IPA packaging
+
+- **Commit:** exact hash to be added in the next ledger update after commit creation.
+- **Base:** `251bd45284bee49997b7258d8351ae1481c6054b` (`ios-development` before this update).
+- **Affected files:** `ios/PackwrightX.xcodeproj/project.pbxproj`, `scripts/build-ios-ipa.sh`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
+- **Rationale:** complete the authorized Swift 6 iOS app/framework link, verify the actual ARM64 Mach-O deployment versions and embedded framework dependency, preserve resumable build stages, and provide an unsigned IPA package for a future sideloading re-signer without setting up Apple signing.
+- **Changes:** added `FRAMEWORK_SEARCH_PATHS=$(PROJECT_DIR)/Frameworks`; configured generated launch screen and supported iPhone/iPad orientations; added `--unsigned-app-only` and `--unsigned-ipa` modes with `CODE_SIGNING_ALLOWED=NO`, separate build/package fingerprints, architecture and Mach-O checks, and `Payload/PackwrightX.app` packaging. Documented that the unsigned IPA must be re-signed before installation.
+- **Validation:** `bash scripts/build-ios-ipa.sh --unsigned-ipa` succeeded. Swift linked both C symbols from the embedded framework; no Swift concurrency diagnostics appeared. App Mach-O minos is 17.0, framework Mach-O minos is 12.2, both SDK 27.3 and arm64. The IPA passed `unzip -tq` and has no code signature. Repeating the command skipped all four build/package stages. One visible AppIntents metadata warning remains because no AppIntents framework is used. Exact Xcode/build/artifact IDs and failed first attempt are in `TESTING.md` and `FINDINGS.md`.
+- **Readiness:** Xcode link/package stage passes. The archive is not directly installable; a sideloading tool must re-sign it. No iPhone installation, functional package test, Apple signing setup, provisioning, signed IPA export, or CI was performed.
+
 ## 2026-12-30 — First NativeAOT publish and framework validation
 
 - **Commit:** `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`).

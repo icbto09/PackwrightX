@@ -23,6 +23,7 @@ Keep verified results, assumptions, and untested work distinct. Include exact co
 
 - Do not start CI, `dotnet publish`, Xcode builds/archives, IPA export, or other full application builds without explicit user approval.
 - Do not configure Apple signing or run the full IPA workflow until the NativeAOT backend has been validated and the user explicitly authorizes those steps.
+- Unsigned IPA mode must explicitly disable code signing and must be documented as requiring a sideloading signer before iOS installation; never describe the unsigned archive as directly installable.
 - Preserve the single-script macOS IPA workflow in `scripts/build-ios-ipa.sh`; document changes to it.
 - Use `[skip ci]` in every commit message.
 - Never commit game files, package samples, user data, credentials, provisioning profiles, signing keys, or sensitive diagnostic output. Keep package processing local.

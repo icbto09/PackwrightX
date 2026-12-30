@@ -25,7 +25,7 @@ The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was c
 - `ios/PackwrightX/`: SwiftUI app, system file importer, async metadata display, C ABI client, and rotating Application Support diagnostic log. License and third-party notices are bundled for an in-app legal view.
 - `ios/PackwrightX.xcodeproj/`: ARM64 iOS target and shared `PackwrightX` scheme. Deployment target is iOS 17.
 - `ios/ExportOptions.plist`: development export configuration.
-- `scripts/build-ios-ipa.sh`: resumable single entry point; `--native-only` stops after framework generation, full mode archives/exports IPA, `--force` reruns stages. Requires .NET 10; full mode additionally requires Apple signing setup.
+- `scripts/build-ios-ipa.sh`: resumable single entry point; `--native-only` stops after framework generation, `--unsigned-app-only` builds/links without signing, `--unsigned-ipa` packages an unsigned IPA, and default full mode archives/exports a signed development IPA. Requires .NET 10; signed full mode additionally requires Apple signing setup.
 - `.gitignore` excludes output framework/build results; README points to the Phase 1 doc.
 
 ## Verified audit context
@@ -42,20 +42,22 @@ The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was c
 
 Observed Mac mini toolchain: Xcode 27.3 build 27C47; iOS device/simulator SDK 27.3; Swift 6.4.4; Xcode clang/install-name tools present. .NET SDK `10.0.405` was installed using Microsoft's official installer at `/Users/nickolaswoodfy/.dotnet`; `dotnet --version` and `--list-sdks` report 10.0.405, while `file` and `xcrun lipo -archs` report the host executable as ARM64. The build script can find this user-local SDK when it is not on `PATH`. An earlier signing inventory returned zero identities; signing setup is deferred.
 
-The original scaffold passed shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace checks. Xcode listing emitted sandbox cache/simulator permission warnings but exited successfully. The build fingerprint now includes the directly referenced `src/Packwright.Pkg` tree and excludes generated directories/artifacts. Persisted diagnostic errors contain operation and error type only; detailed error strings are UI-only.
+The original scaffold passed shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace checks. The build fingerprint includes the directly referenced `src/Packwright.Pkg` source and excludes generated outputs. Persisted diagnostic errors contain operation and error type only.
 
-The first authorized `bash scripts/build-ios-ipa.sh --native-only` publish completed after fixing the missing `System.Runtime.InteropServices` import and all reported IL3050/IL2091 warnings without suppression. Framework packaging also passed after removing a failed `LC_RPATH` rewrite; the source dylib had no LC_RPATH and the app target supplies `@executable_path/Frameworks`. The final publish log is `.build/ios-arm64/logs/native.log`.
+The first NativeAOT publish/framework build passed with no unresolved AOT diagnostics. See `FINDINGS.md` for the compile fixes. The first Xcode build could not find the framework module because `ios/Frameworks` was absent from the target's Swift framework search paths. Adding `$(PROJECT_DIR)/Frameworks` to both app configurations fixed the import/link. Launch-screen and iPhone/iPad orientation settings were also added. The final Release Swift 6 build succeeded without Swift concurrency diagnostics. One informational AppIntents metadata warning remains because no AppIntents framework is used; it was not suppressed.
 
-Verified output: SDK `10.0.405`, RID `osx-arm64`; stage fingerprint `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`; framework binary SHA-256 `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`. `file`/`lipo` report arm64; `nm` found both declared C exports; `otool` reports the framework `@rpath` install ID and Apple system dependencies only, with no CoreCLR/hostfxr. A repeated native-only run skipped both native publish and framework packaging. No SwiftUI app build, signing, IPA, runtime package parse, device test, test suite, or CI has run. See `TESTING.md` and `FINDINGS.md` for full evidence and failed approaches.
+`bash scripts/build-ios-ipa.sh --unsigned-ipa` built the arm64 app with code signing disabled and produced `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`. The app imports and links `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`; its Mach-O minos is iOS 17.0. The embedded NativeAOT framework is arm64 with Mach-O minos 12.2. The IPA has no code signature and requires later sideload re-signing before installation. A repeat run skipped NativeAOT publish, framework packaging, Xcode app build, and IPA packaging. No iPhone install or runtime package parse has run.
 
-**Ready for next build/test:** the native backend/framework stage passes. The next step is an unsigned SwiftUI/Xcode integration build after explicit authorization. Do not configure Apple signing or start IPA compilation; the user deferred both. See `STATUS.md` and `TESTING.md`.
+Build identifiers and artifact hashes, including Xcode build description signature `a963e30b914cebfa2e39a40ea16c6894`, are in `TESTING.md`. No Apple signing setup, provisioning, signed IPA export, or CI was performed.
+
+**Readiness:** the app/framework link and unsigned packaging are validated. The first functional iPhone test is conditional on an authorized sideloading tool re-signing the IPA; do not configure signing or start the signed IPA workflow until explicitly authorized. See `STATUS.md` and `TESTING.md`.
 
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
 2. Latest source/build-validation commit: `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`). Confirm this commit and its ledger hash follow-up are pushed to `ios-development`.
-3. Do not start the unsigned SwiftUI/Xcode integration build without explicit authorization. The native-only build is already complete; keep signing and IPA steps deferred.
-4. After the app integration step is authorized and passes, use a user-provided local package for device validation. Never add it to Git or diagnostics.
+3. The unsigned SwiftUI/Xcode integration build and unsigned IPA packaging have passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
+4. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
 5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.
 
 ## Design boundaries and next decisions

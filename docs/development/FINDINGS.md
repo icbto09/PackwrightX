@@ -45,14 +45,14 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 
 ### Build boundary
 
-- The `ios-arm64` NativeAOT publish and framework packaging have completed. The generated dylib is ARM64 and exports the two ABI symbols. The SwiftUI app has not been compiled or run, so end-to-end package parsing remains unverified.
-- Apple signing configuration, full IPA compilation, and CI have not been run. The user explicitly deferred signing and full IPA work.
+- The `ios-arm64` NativeAOT publish and framework packaging have completed. The Release SwiftUI app compiles and links the generated ARM64 dylib and both C ABI functions. Runtime package parsing and device behavior remain unverified.
+- Apple signing configuration, signed IPA compilation/export, and CI have not been run. The user explicitly deferred signing and the signed IPA workflow.
 
 ## Assumptions and unverified risks
 
-- The initial `Packwright.Pkg` NativeAOT compile closure builds with no remaining compatibility warnings. Other optional/unused package operations and the full SwiftUI/Xcode integration remain unverified.
-- Xcode can link the generated framework as configured; the app target itself has not been built. Signing/export behavior remains unverified.
-- Swift parsing was syntax-checked, not type-checked against the generated framework module.
+- The initial `Packwright.Pkg` NativeAOT closure and SwiftUI-to-framework link build without unresolved compiler/AOT diagnostics. Runtime metadata calls and optional package operations remain unverified.
+- The generated unsigned app and IPA have not been installed on hardware. Apple signing and signed export behavior remain unverified.
+- The Swift 6 app module was type-checked and linked against the generated framework. No Swift concurrency diagnostics remain; no runtime or device behavior has been observed.
 - iOS security-scoped access plus the framework's file APIs should permit reading selected URLs; device/provider behavior remains unverified.
 - File sizes, memory use, and response sizing have not been measured against real packages.
 
@@ -66,6 +66,8 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 - The next publish exposed IL2091 at the generic `Marshal.PtrToStructure<T>` call because its type parameter did not preserve the required public/nonpublic constructors. Added `DynamicallyAccessedMembers` annotations through the generic memory-reader/interface signatures. The following native publish completed with no warnings.
 - NativeAOT then produced the dylib, but framework packaging failed because `install_name_tool -rpath @executable_path @executable_path/Frameworks` expected an `LC_RPATH` that the NativeAOT dylib did not contain. `otool -l` confirmed the absence; the app target already declares `@executable_path/Frameworks`. Removed that invalid rewrite and kept the framework `-id` rewrite. Framework packaging then passed.
 - The final `--native-only` run was repeated and printed both “Skipping NativeAOT publish” and “Skipping framework packaging”, confirming the stored fingerprints resume the completed stages.
+- The first unsigned Xcode build could not resolve `PackwrightXNative` from `BackendClient.swift` even though the framework was present in the project group and link/embed phases. Xcode's Swift frontend had no `-F` path for `ios/Frameworks`; adding `$(PROJECT_DIR)/Frameworks` to Debug/Release `FRAMEWORK_SEARCH_PATHS` fixed module import and link.
+- The first Xcode app build warned that interface orientations and a launch configuration were unspecified. Added the iPhone/iPad orientation lists and generated launch-screen settings from the installed Xcode SwiftUI template. Those warnings disappeared in the final build. Xcode still prints one nonfatal AppIntents metadata warning because the target does not depend on AppIntents; this is unrelated to the app's Swift concurrency and is left visible.
 
 ## NativeAOT build evidence — 2026-12-30
 
@@ -76,6 +78,16 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 - `file` and `xcrun lipo -archs` identify the packaged executable as arm64. `nm -gU` found `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`, matching the C header names. `otool -D` reports `@rpath/PackwrightXNative.framework/PackwrightXNative`.
 - `otool -L` lists Apple system libraries/frameworks only: libc++, libSystem, libobjc, Swift Core/Foundation, zlib, ICU, CoreFoundation, CryptoKit, Foundation, Network, Security, and GSS. All corresponding libraries/frameworks are present in the iOS 27.3 SDK; no `libcoreclr` or `libhostfxr` dependency appears.
 - `plutil -lint` passed for the generated framework plist. No package data was used. This is compile/link metadata evidence, not a runtime package parse or app integration test.
+
+## SwiftUI/Xcode integration evidence — 2026-12-30
+
+- Command: `bash scripts/build-ios-ipa.sh --unsigned-ipa`. The Xcode command used Release, `generic/platform=iOS`, Swift 6, `CODE_SIGNING_ALLOWED=NO`, `CODE_SIGNING_REQUIRED=NO`, an empty `CODE_SIGN_IDENTITY`, and an empty `DEVELOPMENT_TEAM`. No provisioning or signing operation was requested.
+- Xcode build description signature: `a963e30b914cebfa2e39a40ea16c6894` (final app build). `BUILD SUCCEEDED`. There were no Swift compile errors or Swift concurrency diagnostics. One visible nonfatal warning remains: AppIntents metadata extraction skipped because no AppIntents framework is linked.
+- `nm -m` on the app executable lists `_pwx_abi_version` and `_pwx_pkg_read_metadata_json` as undefined external symbols from `PackwrightXNative`; `otool -L` lists the matching `@rpath/PackwrightXNative.framework/PackwrightXNative` dependency. The embedded framework exists at `PackwrightX.app/Frameworks/PackwrightXNative.framework`.
+- `file` and `xcrun lipo -archs` report arm64 for app and framework. `xcrun vtool -show-build` reports app Mach-O platform iOS, `minos 17.0`, SDK 27.3; framework Mach-O platform iOS, `minos 12.2`, SDK 27.3. Both Info.plists declare `MinimumOSVersion` 17.0; the app's deployment floor is therefore iOS 17.0.
+- Unsigned IPA: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`. `unzip -tq` passed and archive listing contains `Payload/PackwrightX.app/Info.plist` plus the embedded framework executable. No `_CodeSignature` directory exists. This archive requires a sideload tool to re-sign before installation.
+- Native/framework fingerprint: `238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`. Unsigned app/IPA fingerprint: `91410b7b31d8e783e8b1cb0b51f63dfac787917c543c04ea80cb1305ae55cb67`. App executable SHA-256: `c1dab6c5586fe6637d117790e4d6483b6983467b9c6dedd43a95a419bbb29999`. Embedded framework SHA-256: `9416bd36b5549f634a5d352f7a24f652cb30d8878ef08fe884ce0f4152589030`. IPA SHA-256: `c0a66013c6855a13e07222e2fd818bc71ea9e30b0762440f3a3c73d8123bd1e5`.
+- A repeat `--unsigned-ipa` run skipped NativeAOT publish, framework packaging, the Xcode app build, and IPA packaging while rechecking architecture/minimum-version metadata. No iPhone or functional metadata test has run.
 
 ## Performance observations
 

@@ -1,29 +1,27 @@
 # Development status
 
-**Phase:** Phase 1 — native iOS foundation and package metadata.
+**Phase:** Phase 1 — native iOS frontend and package metadata.
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest source update:** `073512ada1298eaddf79cb71f4e1ef67a89c20e4` (`Validate PackwrightX NativeAOT framework [skip ci]`).
-
-**Readiness:** **NativeAOT-only build is validated.** The generated framework is ARM64, exports both declared C ABI functions, and uses the expected `@rpath` install ID. A repeat run resumed by skipping publish and framework packaging. **Ready for the next stage: SwiftUI/Xcode integration validation after explicit authorization.** No app build, signing setup, IPA build, or device test has run.
+**Readiness:** **SwiftUI/Xcode integration and unsigned IPA packaging passed.** The app links the NativeAOT framework for arm64. The app Mach-O minimum is iOS 17.0; the embedded framework Mach-O minimum is iOS 12.2. The generated IPA is unsigned and must be re-signed by a sideloading tool before iOS can install it. No iPhone installation or functional package test has run.
 
 ## Completed
 
-- .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet` and verified as `osx-arm64`.
-- `bash scripts/build-ios-ipa.sh --native-only` completed with no remaining warnings or errors.
-- Fixed the C ABI namespace compile error, replaced reflection-based `Marshal` overloads, and added linker annotations required for generic marshalling.
-- Corrected framework packaging by removing an invalid `LC_RPATH` rewrite; the Xcode app target already supplies `@executable_path/Frameworks`.
-- Verified ARM64, C exports, system-only dynamic dependencies, framework metadata, and resumable stage markers. Details are in `TESTING.md`.
+- The Swift 6 app imports and links `PackwrightXNative`; `nm` confirms both C ABI references resolve from the embedded framework.
+- `bash scripts/build-ios-ipa.sh --unsigned-ipa` builds the Release iOS app with signing disabled and packages `Payload/PackwrightX.app` into an unsigned IPA.
+- App and framework executables are arm64. The app’s actual Mach-O `LC_BUILD_VERSION` reports iOS 17.0; the framework reports iOS 12.2. Both use the iOS 27.3 SDK.
+- A repeat unsigned IPA run skipped NativeAOT publish, framework packaging, Xcode app build, and IPA packaging.
+- Build outputs remain ignored. No signing identity, provisioning profile, CI, or game package was used.
 
 ## Active work and limits
 
-- SwiftUI app linking and runtime metadata parsing remain unverified. Next step is an explicitly authorized unsigned Xcode integration build; do not configure Apple signing or run the IPA workflow yet.
-- Full IPA, device parsing, retail FIH fallback, extraction, cancellation, progress, storage-provider integration, and RecompileX remain outstanding.
-- No CI was run. No package samples or sensitive user data were added.
+- Xcode emits one nonfatal AppIntents metadata warning because the app does not link AppIntents. No Swift concurrency errors were reported. Launch-screen and orientation warnings were fixed.
+- The unsigned IPA is not directly installable. First iPhone testing needs a sideloading tool to re-sign it and a suitable device/profile; signing configuration remains deferred.
+- Runtime package parsing, device behavior, memory usage, and diagnostics on hardware remain unverified.
 
 ## Next steps
 
-1. With explicit authorization, build the iOS app target unsigned and verify Swift imports and links the generated framework.
-2. If integration passes, plan device validation with a user-provided local package. Keep signing and IPA work deferred until separately authorized.
-3. Record all build identifiers, diagnostics, memory results, and regressions in the development docs.
+1. Select an authorized sideloading/re-signing path without committing credentials or provisioning material.
+2. Install on an ARM64 iPhone and parse a user-provided local CNT-backed package; record device/build IDs and path-free diagnostic results.
+3. Keep Apple signing setup and the signed IPA workflow deferred until explicitly authorized.

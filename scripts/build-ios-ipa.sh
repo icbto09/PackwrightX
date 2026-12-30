@@ -9,19 +9,27 @@ NATIVE_DYLIB="$ROOT/native/PackwrightX.NativeAOT/bin/Release/net10.0/ios-arm64/p
 BUILD_DIR="$ROOT/.build/ios-arm64"
 ARCHIVE_PATH="$BUILD_DIR/PackwrightX.xcarchive"
 EXPORT_DIR="$BUILD_DIR/export"
+UNSIGNED_DERIVED_DATA="$BUILD_DIR/UnsignedDerivedData"
+UNSIGNED_APP="$UNSIGNED_DERIVED_DATA/Build/Products/Release-iphoneos/PackwrightX.app"
+UNSIGNED_EXPORT_DIR="$BUILD_DIR/unsigned-export"
+UNSIGNED_IPA_PATH="$UNSIGNED_EXPORT_DIR/PackwrightX-unsigned.ipa"
+UNSIGNED_PACKAGE_DIR="$BUILD_DIR/unsigned-package"
 MARKER_DIR="$BUILD_DIR/stages"
 LOG_DIR="$BUILD_DIR/logs"
 
 usage() {
     cat <<'USAGE'
-Usage: scripts/build-ios-ipa.sh [--resume|--force] [--native-only]
+Usage: scripts/build-ios-ipa.sh [--resume|--force] [--native-only|--unsigned-app-only|--unsigned-ipa]
 
-Builds the NativeAOT iOS framework, archives the SwiftUI app, and exports a development IPA.
+Builds the NativeAOT iOS framework and SwiftUI app; optionally packages an IPA.
 The default resumes stages whose inputs and outputs still match the current source fingerprint.
 --native-only stops after the NativeAOT framework stage and does not require signing credentials.
+--unsigned-app-only compiles and links the ARM64 app with code signing disabled.
+--unsigned-ipa compiles the unsigned app and packages Payload/PackwrightX.app as an unsigned IPA.
+             A sideloading tool must sign the app before iOS can install it.
 
 Required environment:
-  DEVELOPMENT_TEAM   Apple Developer team identifier for signing and IPA export.
+  DEVELOPMENT_TEAM   Apple Developer team identifier for the signed IPA workflow only.
 
 Optional environment:
   BUNDLE_ID           App bundle identifier (default: org.packwrightx.ios).
@@ -30,19 +38,28 @@ USAGE
 
 FORCE=0
 NATIVE_ONLY=0
+UNSIGNED_APP_ONLY=0
+UNSIGNED_IPA=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --resume) ;;
         --force) FORCE=1 ;;
         --native-only) NATIVE_ONLY=1 ;;
+        --unsigned-app-only) UNSIGNED_APP_ONLY=1 ;;
+        --unsigned-ipa) UNSIGNED_IPA=1 ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
     shift
 done
 
+if [[ ( "$NATIVE_ONLY" -eq 1 && ( "$UNSIGNED_APP_ONLY" -eq 1 || "$UNSIGNED_IPA" -eq 1 ) ) || ( "$UNSIGNED_APP_ONLY" -eq 1 && "$UNSIGNED_IPA" -eq 1 ) ]]; then
+    echo "Choose only one build mode: --native-only, --unsigned-app-only, or --unsigned-ipa." >&2
+    exit 2
+fi
+
 BUNDLE_ID="${BUNDLE_ID:-org.packwrightx.ios}"
-if [[ "$NATIVE_ONLY" -eq 0 && -z "${DEVELOPMENT_TEAM:-}" ]]; then
+if [[ "$NATIVE_ONLY" -eq 0 && "$UNSIGNED_APP_ONLY" -eq 0 && "$UNSIGNED_IPA" -eq 0 && -z "${DEVELOPMENT_TEAM:-}" ]]; then
     echo "Set DEVELOPMENT_TEAM to the Apple Developer team used to sign the development IPA." >&2
     exit 2
 fi
@@ -107,6 +124,7 @@ source_fingerprint() {
 
 NATIVE_FINGERPRINT="$(source_fingerprint)"
 APP_FINGERPRINT="$(printf '%s\nteam=%s\nbundle=%s\n' "$NATIVE_FINGERPRINT" "${DEVELOPMENT_TEAM:-}" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
+UNSIGNED_FINGERPRINT="$(printf '%s\nmode=unsigned\nbundle=%s\n' "$NATIVE_FINGERPRINT" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
 
 stage_is_current() {
     local stage_name="$1"
@@ -123,6 +141,30 @@ run_logged() {
     echo "==> $stage_name"
     "$@" 2>&1 | tee "$LOG_DIR/$stage_name.log"
     printf '%s\n' "$expected_fingerprint" > "$MARKER_DIR/$stage_name.sha256"
+}
+
+verify_unsigned_app() {
+    local app_info="$UNSIGNED_APP/Info.plist"
+    local app_executable_name
+    [[ -f "$app_info" ]] || { echo "Unsigned app product is missing $app_info" >&2; return 1; }
+    app_executable_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_info")"
+    local app_executable="$UNSIGNED_APP/$app_executable_name"
+    local framework_binary="$UNSIGNED_APP/Frameworks/PackwrightXNative.framework/PackwrightXNative"
+    [[ -f "$app_executable" ]] || { echo "Unsigned app executable is missing: $app_executable" >&2; return 1; }
+    [[ -f "$framework_binary" ]] || { echo "Embedded NativeAOT framework is missing: $framework_binary" >&2; return 1; }
+    [[ ! -d "$UNSIGNED_APP/_CodeSignature" && ! -d "$UNSIGNED_APP/Frameworks/PackwrightXNative.framework/_CodeSignature" ]] || {
+        echo "Unsigned build unexpectedly contains a code signature." >&2
+        return 1
+    }
+
+    xcrun lipo -verify_arch arm64 "$app_executable"
+    xcrun lipo -verify_arch arm64 "$framework_binary"
+    {
+        echo "==> App executable Mach-O build version"
+        xcrun vtool -show-build "$app_executable"
+        echo "==> Native framework Mach-O build version"
+        xcrun vtool -show-build "$framework_binary"
+    } | tee "$LOG_DIR/unsigned-app-macho.log"
 }
 
 if stage_is_current native "$NATIVE_DYLIB" "$NATIVE_FINGERPRINT"; then
@@ -157,6 +199,49 @@ fi
 
 if [[ "$NATIVE_ONLY" -eq 1 ]]; then
     echo "NativeAOT framework ready: $FRAMEWORK"
+    exit 0
+fi
+
+if [[ "$UNSIGNED_APP_ONLY" -eq 1 || "$UNSIGNED_IPA" -eq 1 ]]; then
+    if stage_is_current unsigned-app "$UNSIGNED_APP/Info.plist" "$UNSIGNED_FINGERPRINT"; then
+        echo "Skipping unsigned Xcode app build (current app found)."
+    else
+        rm -rf "$UNSIGNED_DERIVED_DATA"
+        run_logged unsigned-app "$UNSIGNED_FINGERPRINT" xcodebuild \
+            -project "$IOS_PROJECT" \
+            -scheme PackwrightX \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$UNSIGNED_DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            DEVELOPMENT_TEAM= \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            build
+    fi
+
+    verify_unsigned_app
+    if [[ "$UNSIGNED_APP_ONLY" -eq 1 ]]; then
+        echo "Unsigned iOS app integration build ready: $UNSIGNED_APP"
+        exit 0
+    fi
+
+    if stage_is_current unsigned-ipa "$UNSIGNED_IPA_PATH" "$UNSIGNED_FINGERPRINT"; then
+        echo "Skipping unsigned IPA packaging (current archive found)."
+    else
+        rm -rf "$UNSIGNED_PACKAGE_DIR"
+        mkdir -p "$UNSIGNED_PACKAGE_DIR/Payload" "$UNSIGNED_EXPORT_DIR"
+        ditto "$UNSIGNED_APP" "$UNSIGNED_PACKAGE_DIR/Payload/PackwrightX.app"
+        local_temp_ipa="$UNSIGNED_IPA_PATH.tmp.$$"
+        rm -f "$local_temp_ipa"
+        (cd "$UNSIGNED_PACKAGE_DIR" && /usr/bin/zip -qry "$local_temp_ipa" Payload)
+        /usr/bin/unzip -tq "$local_temp_ipa"
+        mv "$local_temp_ipa" "$UNSIGNED_IPA_PATH"
+        rm -rf "$UNSIGNED_PACKAGE_DIR"
+        printf '%s\n' "$UNSIGNED_FINGERPRINT" > "$MARKER_DIR/unsigned-ipa.sha256"
+    fi
+    echo "Unsigned IPA ready for later sideload signing: $UNSIGNED_IPA_PATH"
     exit 0
 fi
 
