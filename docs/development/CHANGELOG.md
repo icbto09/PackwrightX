@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — First NativeAOT publish and framework validation
+
+- **Commit:** exact hash to be added in the next ledger update after commit creation.
+- **Base:** `72633786b3f8bb3c7f52bc79b6e690ace392dbf2` (`ios-development` before this update).
+- **Affected files:** `native/PackwrightX.NativeAOT/Exports.cs`, `src/Packwright.Pkg/Util/MemoryMapped.cs`, `scripts/build-ios-ipa.sh`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` documents.
+- **Rationale:** complete the authorized first `ios-arm64` NativeAOT publish, resolve all compile/AOT diagnostics without suppression, correct the framework packaging failure, and record binary/ABI/dependency evidence while keeping the full IPA and signing stages deferred.
+- **Changes:** imported the C interop namespace for `UnmanagedCallersOnly`; moved memory-reader marshaling to generic `Marshal` overloads with dataflow annotations; removed the invalid `LC_RPATH` rewrite while retaining the framework install-ID rewrite. Desktop memory-reader behavior is unchanged; the annotations expose the native-constructor preservation requirement to trimming analysis.
+- **Validation:** final `bash scripts/build-ios-ipa.sh --native-only` succeeded with no warnings/errors. `file`, `lipo`, `nm`, `otool`, and framework `plutil` checks passed. The repeat run skipped native publish and framework packaging. Build fingerprint `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`; framework SHA-256 `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`. No Xcode app build, signing, IPA export, device test, or CI ran. Failed attempts and causes are recorded in `FINDINGS.md`.
+- **Readiness:** NativeAOT compile/framework stage passes. Ready for an unsigned SwiftUI/Xcode integration check after explicit authorization. Full IPA/signing remains deferred and unvalidated.
+
 ## 2026-12-30 — ARM64 .NET toolchain and NativeAOT preflight
 
 - **Commit:** `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`).

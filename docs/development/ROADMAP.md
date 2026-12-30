@@ -8,20 +8,22 @@
 - Audit Core, Pkg, Containers, UFS2, desktop UI boundary, and project dependencies.
 - Add SwiftUI app shell, versioned C ABI, .NET 10 NativeAOT shared-framework project, local persistent diagnostics, bundled license notices, and resumable single-script workflow.
 - Add permanent development docs and session rules.
+- Install and verify .NET 10 ARM64 SDK; complete the initial `ios-arm64` NativeAOT publish with no remaining warnings.
+- Package and inspect the ARM64 framework; verify both ABI exports, system-only dependencies, and successful resume skips.
 
 ### Outstanding, priority order
 
-1. **Toolchain preflight complete:** .NET SDK `10.0.405` is installed and verified ARM64. After explicit authorization, publish native-only and resolve all AOT/trim warnings.
-2. Type-check/link the Swift module and validate framework ARM64 exports/load commands.
-3. After NativeAOT/backend validation, configure signing identity/team and bundle ID; obtain approval for full IPA archive/export.
-4. Install on a device and parse supplied local CNT-backed PKG metadata; record memory and failure behavior.
-5. Decide whether to wire header-only retail FIH parsing through an AOT-safe lower-level seam.
-6. Define stream/storage operation contracts and prototype bounded read/write without changing desktop behavior.
+1. With explicit authorization, build the iOS app target unsigned and verify Swift module import and framework link. No app build has run yet.
+2. After app integration validates, plan local device parsing with a user-provided CNT-backed package; record memory and failure behavior.
+3. Do not configure signing or run full IPA compilation until the user explicitly authorizes those steps.
+4. Decide whether to wire header-only retail FIH parsing through an AOT-safe lower-level seam.
+5. Define stream/storage operation contracts and prototype bounded read/write without changing desktop behavior.
 
 ### Phase 1 completion criteria
 
-- NativeAOT publish completes for `ios-arm64` with no unresolved compatibility warnings or suppressed diagnostics.
-- Framework exports match the C header and links/embeds in a signed ARM64 IPA with no JIT/runtime dependency.
+- NativeAOT publish completes for `ios-arm64` with no unresolved compatibility warnings or suppressed diagnostics. **Complete.**
+- Framework exports match the C header and have no JIT/CoreCLR dependency. **Native artifact checks complete; Swift app link and IPA embed remain unverified.**
+- SwiftUI app links against the framework and completes a locally tested metadata parse.
 - A device run parses real local package metadata, surfaces malformed input faithfully, and persists diagnostics.
 - Desktop source/build behavior remains unchanged; license notices and source provenance are preserved.
 - Build steps, output identifiers, blockers, and evidence are current in this directory.
@@ -50,6 +52,6 @@
 ## Non-goals until separately approved
 
 - No CI or full application build without explicit user approval.
-- No Apple signing setup or full IPA compilation until the NativeAOT backend validates.
+- No Apple signing setup or full IPA compilation until NativeAOT validates and the user explicitly authorizes those steps.
 - No game files, credentials, signing keys, or private provisioning data in Git or logs.
 - No rewrite of upstream desktop processing code merely to avoid an AOT warning; investigate and document the smallest compatible seam first.

@@ -150,7 +150,6 @@ else
     cp "$ROOT/ios/NativeABI/PackwrightXNative.h" "$FRAMEWORK/Headers/PackwrightXNative.h"
     cp "$ROOT/ios/NativeABI/module.modulemap" "$FRAMEWORK/Modules/module.modulemap"
     cp "$ROOT/ios/NativeABI/Info.plist" "$FRAMEWORK/Info.plist"
-    install_name_tool -rpath @executable_path @executable_path/Frameworks "$FRAMEWORK/PackwrightXNative"
     install_name_tool -id @rpath/PackwrightXNative.framework/PackwrightXNative "$FRAMEWORK/PackwrightXNative"
     xcrun lipo -verify_arch arm64 "$FRAMEWORK/PackwrightXNative"
     printf '%s\n' "$NATIVE_FINGERPRINT" > "$MARKER_DIR/framework.sha256"

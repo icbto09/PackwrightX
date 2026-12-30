@@ -2,43 +2,55 @@
 
 ## Current result
 
-**No compilation or functional test has run.** The Mac has the verified .NET 10 ARM64 SDK, so the NativeAOT-only stage is prepared and awaits explicit authorization. The backend remains unvalidated. Apple signing and full IPA compilation are deferred until that backend passes NativeAOT validation.
+**NativeAOT-only publish and framework packaging passed.** No AOT warnings/errors remain. ARM64, the declared C ABI symbols, load ID, dependencies, framework plist, and resumable stage behavior were verified. The SwiftUI app has not been built or run. Apple signing, IPA compilation/export, device testing, and CI have not been performed.
 
-## Toolchain verification — 2026-12-30
+## Toolchain — 2026-12-30
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| .NET SDK | Passed | `10.0.405`, installed at `/Users/nickolaswoodfy/.dotnet`. |
+| `dotnet --info` | Passed | RID `osx-arm64`; SDK base path `/Users/nickolaswoodfy/.dotnet/sdk/10.0.405/`; host runtime `10.0.16`, architecture `arm64`. |
+| `file` / `xcrun lipo -archs` on dotnet | Passed | Mach-O 64-bit arm64; output `arm64`. |
+| Xcode | Previously verified | Xcode 27.3 build 27C47; iOS SDK 27.3; Swift 6.4.4. |
+
+## NativeAOT build — 2026-12-30
+
+**Command:** `bash scripts/build-ios-ipa.sh --native-only`.
+
+The first invocation failed before compilation because .NET could not write its first-use sentinel under the installed SDK directory within the sandbox. Retrying the same authorized command with the required filesystem access progressed to publish. The first publish exposed a missing `System.Runtime.InteropServices` import and IL3050 warnings in generic memory mapping helpers. After switching to generic `Marshal` overloads, the next publish exposed IL2091 for unannotated generic type requirements. Those signatures now carry `DynamicallyAccessedMembers` annotations. The framework stage then found that the `install_name_tool -rpath` command targeted a nonexistent `LC_RPATH`; the dylib has no such load command and the Xcode app target already provides `@executable_path/Frameworks`. Removing that invalid rewrite while retaining the framework install ID correction resolved packaging. Full attempt details and root causes are in `FINDINGS.md`.
+
+Final native publish log: `.build/ios-arm64/logs/native.log`. The final publish completed with no warnings or errors. Restore reported both projects up-to-date.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `file ios/Frameworks/PackwrightXNative.framework/PackwrightXNative` | Passed | Mach-O 64-bit dynamically linked shared library, arm64. |
+| `xcrun lipo -archs .../PackwrightXNative` | Passed | `arm64`; `xcrun lipo -verify_arch arm64` passed. |
+| `nm -gU .../PackwrightXNative` | Passed | `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. |
+| `otool -D .../PackwrightXNative` | Passed | `@rpath/PackwrightXNative.framework/PackwrightXNative`. |
+| `otool -L .../PackwrightXNative` + iOS SDK presence check | Passed | Apple system libraries/frameworks only: libc++, libSystem, libobjc, Swift Core/Foundation, zlib, ICU, CoreFoundation, CryptoKit, Foundation, Network, Security, GSS. Every listed dependency was found in the iOS 27.3 SDK. No `libcoreclr` or `libhostfxr`. |
+| `plutil -lint` on generated framework `Info.plist` | Passed | Framework metadata parses; minimum OS is 17.0. |
+| Resumable native-only rerun | Passed | Printed “Skipping NativeAOT publish” and “Skipping framework packaging”; no compilation was performed on this repeat. |
+
+Build/stage fingerprint: `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`.
+
+Framework executable SHA-256: `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`.
+
+## Static checks and earlier evidence
 
 | Check | Result | Evidence/limit |
 | --- | --- | --- |
-| `/Users/nickolaswoodfy/.dotnet/dotnet --version` | Passed | `10.0.405`. SDK query only. |
-| `/Users/nickolaswoodfy/.dotnet/dotnet --list-sdks` | Passed | `10.0.405 [/Users/nickolaswoodfy/.dotnet/sdk]`. |
-| `/Users/nickolaswoodfy/.dotnet/dotnet --info` | Passed | RID `osx-arm64`, SDK base path `/Users/nickolaswoodfy/.dotnet/sdk/10.0.405/`, host runtime `10.0.16`, architecture `arm64`. |
-| `file /Users/nickolaswoodfy/.dotnet/dotnet` | Passed | Mach-O 64-bit executable, arm64. |
-| `xcrun lipo -archs /Users/nickolaswoodfy/.dotnet/dotnet` | Passed | `arm64`. |
-| .NET SDK download/install | Passed | Official Microsoft install script, SDK `10.0.405`, architecture `arm64`; install root `/Users/nickolaswoodfy/.dotnet`. |
+| `bash -n scripts/build-ios-ipa.sh` | Passed | Shell syntax only. |
+| Fingerprint file-list check | Passed | 67 inputs; includes `src/Packwright.Pkg/Reader/PkgPackage.cs`; no generated directories or binary outputs. |
+| Diagnostic call-site review | Passed | Persistent failures contain operation and error type only; localized messages are UI-only. |
+| `git diff --check` | Passed | Current source and documentation diff has no whitespace errors. |
+| `plutil -lint` on source plist/Xcode project | Previously passed | Initial scaffold. |
+| `swiftc -frontend -parse ...` | Previously passed | Initial scaffold syntax only; not rerun here. |
+| `xcodebuild -list` | Previously passed | Target/scheme discovery only; not an app build. |
 
-The installer and SDK verification did not run restore, compilation, NativeAOT publish, Xcode build, or tests. Xcode evidence from the initial audit remains Xcode 27.3 (27C47), iOS SDK 27.3, Swift 6.4.4. A prior signing inventory reported zero valid identities; signing setup is deferred.
+## Not performed and next stage
 
-## Static checks — 2026-12-30
+- No Xcode app build/link, archive, signing, IPA export, simulator/device run, package metadata runtime call, automated test suite, or CI has run.
+- The next integration check is an unsigned Xcode app target build to verify Swift import/link. Run only after explicit authorization. Do not configure signing or build/export a full IPA yet.
+- Later device tests should use a user-provided local package. Record device/app IDs, result, memory, and path-free diagnostics. Do not commit packages or sensitive data.
 
-| Check | Result | Evidence/limit |
-| --- | --- | --- |
-| `bash -n scripts/build-ios-ipa.sh` | Passed | Shell syntax only; does not invoke build stages. |
-| Fingerprint file-list check | Passed | The exact `find` input expression selected 67 files, included `src/Packwright.Pkg/Reader/PkgPackage.cs`, and matched no generated directories or binary artifacts. No build-stage function was invoked. |
-| Diagnostic call-site review | Passed | Failure log writes contain operation labels and error types only. `localizedDescription` remains only in UI error assignments; the selected URL path is passed to the backend but not to the diagnostic logger. |
-| `git diff --check` | Passed | Whitespace validation only. |
-| `plutil -lint ...` | Previously passed | Initial scaffold plist/Xcode syntax; files were not changed in this update. |
-| `swiftc -frontend -parse ...` | Previously passed | Initial scaffold syntax only. Not rerun in this update to keep tool use away from compiler commands. |
-| `xcodebuild -list -project ...` | Previously passed | Target/scheme listing only; initial sandbox warnings noted in `FINDINGS.md`. |
-
-No `dotnet restore`, `dotnet build`, `dotnet publish`, Xcode build/archive, IPA export, CI, simulator/device run, or test suite was invoked. No package samples, game files, credentials, provisioning data, or private diagnostic output were added.
-
-## First NativeAOT-only validation sequence
-
-1. Get explicit user authorization before running `scripts/build-ios-ipa.sh --native-only` (this invokes `dotnet publish`).
-2. Save the complete NativeAOT output under the ignored `.build/ios-arm64/logs/` area and report SDK/runtime pack details plus every warning/error. Resolve compatibility findings without suppressions.
-3. Inspect the resulting framework architecture, exported C symbols, and load commands. Record exact artifact identifiers and validation results.
-4. Do not configure signing or start the full IPA workflow until the backend validates. After that point, signing and IPA work still require explicit authorization.
-5. Device testing should use a user-provided local package. Record device/iOS/app identifiers, outcome, memory observations, and path-free diagnostics; never copy the package into the repository.
-
-## Memory and regression record
-
-No runtime, memory, regression, or device observations exist yet. Do not infer NativeAOT compatibility, parser correctness, or performance from source inspection, SDK presence, or shell checks.
+No runtime, memory, regression, or device observations exist yet. A clean NativeAOT publish establishes compile compatibility for this initial project reference closure, not end-to-end application behavior.

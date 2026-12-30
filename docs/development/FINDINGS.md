@@ -45,13 +45,13 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 
 ### Build boundary
 
-- The Mac is prepared for a NativeAOT-only compilation, but no compilation has been authorized or run. Apple signing setup and full IPA work remain deferred until NativeAOT/backend validation is complete.
+- The `ios-arm64` NativeAOT publish and framework packaging have completed. The generated dylib is ARM64 and exports the two ABI symbols. The SwiftUI app has not been compiled or run, so end-to-end package parsing remains unverified.
+- Apple signing configuration, full IPA compilation, and CI have not been run. The user explicitly deferred signing and full IPA work.
 
 ## Assumptions and unverified risks
 
-- The .NET 10 NativeAOT runtime pack should be obtainable by the SDK's publish/restore process; this Mac could not test it because the SDK is absent.
-- The current Pkg metadata call graph may be NativeAOT-compatible, but only an actual publish with zero unresolved trim/AOT warnings can establish that.
-- Xcode can link, embed, sign, and export the generated `.dylib` framework as configured; the project has not been built or signed.
+- The initial `Packwright.Pkg` NativeAOT compile closure builds with no remaining compatibility warnings. Other optional/unused package operations and the full SwiftUI/Xcode integration remain unverified.
+- Xcode can link the generated framework as configured; the app target itself has not been built. Signing/export behavior remains unverified.
 - Swift parsing was syntax-checked, not type-checked against the generated framework module.
 - iOS security-scoped access plus the framework's file APIs should permit reading selected URLs; device/provider behavior remains unverified.
 - File sizes, memory use, and response sizing have not been measured against real packages.
@@ -61,7 +61,21 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 - Initial `git clone` into the empty workspace failed with `Operation not permitted` while creating `.git`; the workspace sandbox denied writes to repository metadata. The same authorized clone succeeded after escalation.
 - Initial `git switch -c ios-development` was blocked by the sandbox's `.git` write restriction; the requested branch was created after the command was authorized.
 - `xcodebuild -list` emitted simulator-service and Xcode cache/log-directory permission warnings under the sandbox, but exited successfully and listed the `PackwrightX` target and scheme. This did not compile or archive the app.
-- No NativeAOT or app build was attempted and failed. The first such attempt remains pending, not a known code failure.
+- The first native-only script invocation failed before compilation because the sandbox blocked .NET's first-use sentinel write at `/Users/nickolaswoodfy/.dotnet/10.0.405.toolpath.sentinel`. Re-running the same authorized command with the required filesystem access resolved this environment-only blocker.
+- The first actual publish found `UnmanagedCallersOnly` unresolved because `Exports.cs` lacked `System.Runtime.InteropServices`. It also emitted IL3050 at `MemoryMapped.cs` lines 16, 31, and 45 from `Marshal.SizeOf(Type)` and `Marshal.PtrToStructure(nint, Type)`. Added the missing namespace and generic Marshal overloads; no warning was disabled.
+- The next publish exposed IL2091 at the generic `Marshal.PtrToStructure<T>` call because its type parameter did not preserve the required public/nonpublic constructors. Added `DynamicallyAccessedMembers` annotations through the generic memory-reader/interface signatures. The following native publish completed with no warnings.
+- NativeAOT then produced the dylib, but framework packaging failed because `install_name_tool -rpath @executable_path @executable_path/Frameworks` expected an `LC_RPATH` that the NativeAOT dylib did not contain. `otool -l` confirmed the absence; the app target already declares `@executable_path/Frameworks`. Removed that invalid rewrite and kept the framework `-id` rewrite. Framework packaging then passed.
+- The final `--native-only` run was repeated and printed both “Skipping NativeAOT publish” and “Skipping framework packaging”, confirming the stored fingerprints resume the completed stages.
+
+## NativeAOT build evidence — 2026-12-30
+
+- Command: `bash scripts/build-ios-ipa.sh --native-only` (after the fixes above).
+- Toolchain: .NET SDK `10.0.405`, RID `osx-arm64`, host `arm64`; Xcode 27.3 build 27C47; iOS SDK 27.3.
+- Build and framework stage fingerprint: `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`.
+- Packaged binary SHA-256: `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`.
+- `file` and `xcrun lipo -archs` identify the packaged executable as arm64. `nm -gU` found `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`, matching the C header names. `otool -D` reports `@rpath/PackwrightXNative.framework/PackwrightXNative`.
+- `otool -L` lists Apple system libraries/frameworks only: libc++, libSystem, libobjc, Swift Core/Foundation, zlib, ICU, CoreFoundation, CryptoKit, Foundation, Network, Security, and GSS. All corresponding libraries/frameworks are present in the iOS 27.3 SDK; no `libcoreclr` or `libhostfxr` dependency appears.
+- `plutil -lint` passed for the generated framework plist. No package data was used. This is compile/link metadata evidence, not a runtime package parse or app integration test.
 
 ## Performance observations
 

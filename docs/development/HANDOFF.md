@@ -42,16 +42,20 @@ The worktree began at baseline `f5d7c3b`. A local `ios-development` branch was c
 
 Observed Mac mini toolchain: Xcode 27.3 build 27C47; iOS device/simulator SDK 27.3; Swift 6.4.4; Xcode clang/install-name tools present. .NET SDK `10.0.405` was installed using Microsoft's official installer at `/Users/nickolaswoodfy/.dotnet`; `dotnet --version` and `--list-sdks` report 10.0.405, while `file` and `xcrun lipo -archs` report the host executable as ARM64. The build script can find this user-local SDK when it is not on `PATH`. An earlier signing inventory returned zero identities; signing setup is deferred.
 
-The original scaffold passed static-only checks: shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace check. Xcode listing emitted sandbox cache/simulator permission warnings but exited successfully. This follow-up corrects the build fingerprint to include `src/Packwright.Pkg` plus bridge/UI/ABI/Xcode/license inputs and to omit generated directories and artifacts. It also removes raw localized error messages from persisted diagnostics; only operation label and error type are logged. Current follow-up static checks are listed in `TESTING.md`. No .NET restore/compile/publish, Xcode build/archive, IPA export, automated test, simulator/device test, or CI has run. Treat NativeAOT compatibility and app behavior as unverified.
+The original scaffold passed shell syntax, plist/project syntax, Swift frontend parse, Xcode target/scheme listing, and diff whitespace checks. Xcode listing emitted sandbox cache/simulator permission warnings but exited successfully. The build fingerprint now includes the directly referenced `src/Packwright.Pkg` tree and excludes generated directories/artifacts. Persisted diagnostic errors contain operation and error type only; detailed error strings are UI-only.
 
-**Ready for next build/test:** prepared for a first NativeAOT-only build after explicit user authorization. NativeAOT compatibility is unverified. Do not configure Apple signing or run full IPA compilation until the backend validates. See `STATUS.md` and `TESTING.md` for current state.
+The first authorized `bash scripts/build-ios-ipa.sh --native-only` publish completed after fixing the missing `System.Runtime.InteropServices` import and all reported IL3050/IL2091 warnings without suppression. Framework packaging also passed after removing a failed `LC_RPATH` rewrite; the source dylib had no LC_RPATH and the app target supplies `@executable_path/Frameworks`. The final publish log is `.build/ios-arm64/logs/native.log`.
+
+Verified output: SDK `10.0.405`, RID `osx-arm64`; stage fingerprint `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`; framework binary SHA-256 `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`. `file`/`lipo` report arm64; `nm` found both declared C exports; `otool` reports the framework `@rpath` install ID and Apple system dependencies only, with no CoreCLR/hostfxr. A repeated native-only run skipped both native publish and framework packaging. No SwiftUI app build, signing, IPA, runtime package parse, device test, test suite, or CI has run. See `TESTING.md` and `FINDINGS.md` for full evidence and failed approaches.
+
+**Ready for next build/test:** the native backend/framework stage passes. The next step is an unsigned SwiftUI/Xcode integration build after explicit authorization. Do not configure Apple signing or start IPA compilation; the user deferred both. See `STATUS.md` and `TESTING.md`.
 
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Source and audit update commit: `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`). Confirm this commit and its documentation follow-up are pushed to `ios-development`.
-3. Do not build until the user explicitly approves. Then start with `scripts/build-ios-ipa.sh --native-only` and preserve all AOT warnings/logs. Do not suppress warnings.
-4. Only after the native stage validates, configure signing and get approval for full archive/export. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
+2. Source/preflight commit: `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`). The first NativeAOT build and framework validation have now passed; check this update's `[skip ci]` commit and push status.
+3. Do not start the unsigned SwiftUI/Xcode integration build without explicit authorization. The native-only build is already complete; keep signing and IPA steps deferred.
+4. After the app integration step is authorized and passes, use a user-provided local package for device validation. Never add it to Git or diagnostics.
 5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.
 
 ## Design boundaries and next decisions

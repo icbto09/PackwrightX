@@ -2,29 +2,26 @@
 
 **Phase:** Phase 1 — native iOS foundation and package metadata.
 
-**Branch:** `ios-development` from baseline `f5d7c3bd7254d04638d281331a56ea3998f55080`.
+**Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest source update:** `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`).
-
-**Readiness:** **Ready for the first NativeAOT-only build when explicitly authorized.** The SDK and ARM64 host were verified; compilation has not been started. **Not ready for a full IPA.** Defer Apple signing setup and IPA compilation until the backend passes NativeAOT validation.
+**Readiness:** **NativeAOT-only build is validated.** The generated framework is ARM64, exports both declared C ABI functions, and uses the expected `@rpath` install ID. A repeat run resumed by skipping publish and framework packaging. **Ready for the next stage: SwiftUI/Xcode integration validation after explicit authorization.** No app build, signing setup, IPA build, or device test has run.
 
 ## Completed
 
-- SwiftUI shell, versioned C ABI, real CNT-backed `Packwright.Pkg` metadata path, persistent diagnostics, and resumable single-script workflow are in place.
-- .NET SDK `10.0.405` installed in `/Users/nickolaswoodfy/.dotnet`; SDK and host executable both report ARM64.
-- Fingerprint now includes the referenced `src/Packwright.Pkg` project and prunes generated directories/artifacts.
-- Persisted diagnostic error events omit raw exception messages and local paths.
-- `AGENTS.md` makes the documentation, fingerprint, logging, and build-order rules mandatory.
+- .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet` and verified as `osx-arm64`.
+- `bash scripts/build-ios-ipa.sh --native-only` completed with no remaining warnings or errors.
+- Fixed the C ABI namespace compile error, replaced reflection-based `Marshal` overloads, and added linker annotations required for generic marshalling.
+- Corrected framework packaging by removing an invalid `LC_RPATH` rewrite; the Xcode app target already supplies `@executable_path/Frameworks`.
+- Verified ARM64, C exports, system-only dynamic dependencies, framework metadata, and resumable stage markers. Details are in `TESTING.md`.
 
 ## Active work and limits
 
-- First NativeAOT publish and AOT warning review are pending explicit user authorization. Compatibility remains unverified.
-- Apple signing setup, full IPA compilation, device testing, retail FIH fallback, and extraction interfaces remain outstanding.
-- Xcode 27.3 (27C47), iOS SDK 27.3, and Swift 6.4.4 were observed. No build or CI was run in this update.
+- SwiftUI app linking and runtime metadata parsing remain unverified. Next step is an explicitly authorized unsigned Xcode integration build; do not configure Apple signing or run the IPA workflow yet.
+- Full IPA, device parsing, retail FIH fallback, extraction, cancellation, progress, storage-provider integration, and RecompileX remain outstanding.
+- No CI was run. No package samples or sensitive user data were added.
 
 ## Next steps
 
-1. After explicit authorization, run `scripts/build-ios-ipa.sh --native-only` and resolve all NativeAOT warnings/errors without suppression.
-2. Review the produced ARM64 framework and link behavior; record exact output and diagnostics in `TESTING.md`.
-3. Only after backend validation, set up Apple signing and request authorization for full IPA compilation/export.
-4. Install on ARM64 iOS hardware and parse a user-provided local package without adding it to Git or logs.
+1. With explicit authorization, build the iOS app target unsigned and verify Swift imports and links the generated framework.
+2. If integration passes, plan device validation with a user-provided local package. Keep signing and IPA work deferred until separately authorized.
+3. Record all build identifiers, diagnostics, memory results, and regressions in the development docs.

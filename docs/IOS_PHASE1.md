@@ -1,6 +1,6 @@
 # PackwrightX iOS Phase 1
 
-**Status:** source audit and build scaffolding are in place. The first NativeAOT publish and Xcode archive have not been run.
+**Status:** the first NativeAOT-only publish and framework packaging passed. The SwiftUI app has not been built, signed, or run.
 
 **Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
@@ -25,7 +25,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Area | Finding | iOS treatment |
 | --- | --- | --- |
 | Package metadata | `Ps5PkgReader` and `PkgPackage` parse PKG headers, CNT entries, and segments using managed stream and binary-reading code. | The bridge calls `PkgPackage.Open` as-is for CNT-backed packages. Header-only retail FIH fallback remains outstanding. |
-| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The AOT publish must report and resolve any trim/AOT warnings. |
+| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The first `ios-arm64` publish completed without warnings after AOT-safe generic marshalling annotations. The full app and runtime parsing remain untested. |
 | Containers and UFS2 | `Packwright.Containers` uses `ZstdSharp.Port`; `Packwright.Core` references it and UFS2. `DriveIO` is explicitly Windows-only and P/Invokes `kernel32.dll` for raw device I/O. | Do not expose raw-device operations in the iOS app. Keep the existing desktop implementation intact. |
 | Core optional libraries | `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp` for image work. Core also contains network and console-transfer services. | The native boundary calls the package parser only. AOT output must confirm unused image/network code and native assets are trimmed cleanly. No remote lookup or transfer is part of the iOS flow. |
 | Intrinsics | CRC-32C checks `Sse42.X64.IsSupported` and has a table-based fallback. | ARM64 should take the managed fallback; confirm through ARM64 publish and a device package parse. |
@@ -34,7 +34,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Dynamic loading and reflection | No explicit assembly loading or `Reflection.Emit` use was found in the audited backend directories. | The focused bridge JSON serialization uses a source-generated `JsonSerializerContext`. If Core services are added to the iOS closure later, analyze their serializer and reflection paths then. Keep all publish warnings visible. |
 | System.Drawing | No `System.Drawing` use was found in the audited backend directories. | No action for the metadata slice. |
 
-The source audit is not proof of NativeAOT compatibility. Microsoft requires a real `dotnet publish` and resolution of trimming/AOT warnings to verify a NativeAOT app. No warnings are disabled in the new project.
+The source audit alone was not proof of NativeAOT compatibility. The first real `dotnet publish` for the initial Pkg reference closure has now completed without unresolved trimming/AOT warnings. No warnings were disabled. This does not establish runtime package parsing or SwiftUI app integration.
 
 ## Build and toolchain
 
@@ -56,9 +56,9 @@ Toolchain observed on the Mac mini on 2026-12-30:
 - .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet`. `dotnet --version` and `--list-sdks` report `10.0.405`; `file` and `xcrun lipo -archs` identify its host executable as ARM64.
 - `security find-identity -v -p codesigning` reports zero valid code-signing identities.
 
-The first NativeAOT-only stage is prepared and awaits explicit user authorization; SDK presence is not proof of AOT compatibility. Apple signing setup and full IPA compilation are deferred until the backend validates. A device IPA will also require a configured Apple Developer team, a unique bundle identifier, and a usable signing identity/profile. This checkout has not attempted signing or provisioning.
+The NativeAOT-only stage passed. Framework binary SHA-256 is `58c6b8a4aaae570ab6603e7ce76fbe4614316d58c9bdb335db805069bff55d95`; the native/framework stage fingerprint is `ae98f16eb77345267b1b4bc14fed1303d5f7df7772e5628756b02f7f972e4019`. `nm` confirmed both C ABI exports and `otool -L` showed only Apple system dependencies, with no CoreCLR/hostfxr. The Xcode app target has not been built. Apple signing and full IPA compilation remain deferred by instruction. A device IPA will require a configured Apple Developer team, unique bundle identifier, and usable signing identity/profile; this checkout has not attempted signing or provisioning.
 
-No .NET publish, Xcode build/archive, IPA export, CI job, or test suite was run for this preparation pass.
+The `--native-only` script was rerun and skipped both completed stages, confirming resume behavior. No Xcode app build/archive, IPA export, CI job, device run, or test suite was run.
 
 ## Future interfaces
 
@@ -74,10 +74,8 @@ The repository's GPL-3.0 license and existing third-party notices continue to ap
 
 ## Remaining Phase 1 work
 
-1. After explicit approval, run the first NativeAOT-only publish and resolve every compatibility warning or error without suppression.
-2. Validate the native framework output and ABI exports. Keep exact tool and artifact evidence in `docs/development/TESTING.md`.
-3. Only after backend validation, configure the Apple Developer team and unique app bundle identifier; get approval before full IPA compilation/export.
-4. Install the ARM64 IPA on a device; parse a locally supplied package and inspect path-free persistent diagnostics.
-5. Validate real package classes and edge cases after the user supplies local samples. Do not add samples to the repository.
-6. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
-7. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.
+1. After explicit approval, build the iOS app target unsigned and validate Swift module import/link against the generated framework.
+2. Use an authorized local device workflow to parse a user-provided package and inspect path-free diagnostics; no package sample belongs in the repository.
+3. Only when separately authorized, configure Apple signing and build/export the full IPA.
+4. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
+5. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.
