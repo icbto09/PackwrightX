@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Relocate Mac build checkout outside Codex workspace
 
-- **Commit:** to be recorded in the immediate documentation follow-up after this change is committed.
+- **Commit:** `f8ba01185e89ffd1ca5c1991bb4ea179b87a5689` (`Document PackwrightX checkout relocation [skip ci]`).
 - **Base:** `7a91d946f7d263d675819b6b8be9cbbb8741a399` (`ios-development` before this update).
 - **Affected files:** `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files; local clone at `~/Developer/PackwrightX`; local launcher symlink `~/packwrightx-build.sh`.
 - **Rationale:** resolve the user's Terminal `Operation not permitted` report without broadening macOS privacy permissions or weakening ACLs.
