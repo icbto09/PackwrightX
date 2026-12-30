@@ -54,7 +54,7 @@ Build identifiers and artifact hashes, including Xcode build description signatu
 
 ## Local build launcher and artifacts
 
-The tracked launcher is `scripts/packwrightx-build.sh`, installed on the Mac mini as `~/packwrightx-build.sh`. The one-line user command is `~/packwrightx-build.sh`. It resolves the symlink back to the checkout, takes a per-user atomic lock, requires branch `ios-development` and a clean tracked/untracked worktree, fetches `origin/ios-development`, rejects local-ahead or divergent commits, and runs `git merge --ff-only`. It then re-executes the latest tracked launcher and invokes `bash scripts/build-ios-ipa.sh --unsigned-ipa`. No reset, rebase, stash, signing configuration, CI, or build occurs during installation.
+The tracked launcher is `scripts/packwrightx-build.sh`, installed on the Mac mini as `~/packwrightx-build.sh`. Its target is the user-facing build checkout at `~/Developer/PackwrightX`, outside the protected Codex workspace. That clone was created at commit `7a91d946f7d263d675819b6b8be9cbbb8741a399`, with full Git history and copies of `.build`, the generated framework, and NativeAOT/Pkg `bin` and `obj` caches. The one-line user command is `~/packwrightx-build.sh`. It resolves the symlink back to the checkout, takes a per-user atomic lock, requires branch `ios-development` and a clean tracked/untracked worktree, fetches `origin/ios-development`, rejects local-ahead or divergent commits, and runs `git merge --ff-only`. It then re-executes the latest tracked launcher and invokes `bash scripts/build-ios-ipa.sh --unsigned-ipa`. No reset, rebase, stash, signing configuration, CI, or build occurs during installation.
 
 Successful artifacts live outside Git in `~/PackwrightX-Artifacts/Latest`, `Previous-Builds`, and `Logs`. Build output remains visible in Terminal and is also logged. After a successful build and ZIP validation, the launcher stages an unsigned IPA named with the full commit hash, UTC timestamp, and process suffix, creates and verifies a SHA-256 sidecar, and writes a text provenance record with branch, commit, timestamp, command, architecture status, tool versions, and stage fingerprints. It promotes this artifact set to `Latest`, preserving the former successful set in `Previous-Builds`, then asks Finder to open `Latest`. A failed build does not rotate artifacts. The launcher does not upload or commit artifacts.
 
@@ -65,7 +65,7 @@ The current generated native/framework marker is the old combined value `238d2bd
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Confirm launcher commit `f369a528c8e63aa95380d020f86cf1c789890fa5` and its changelog hash follow-up are pushed to `ios-development`.
+2. Confirm launcher commit `f369a528c8e63aa95380d020f86cf1c789890fa5` and its later documentation commits are pushed to `ios-development`; then let the `~/Developer/PackwrightX` checkout fast-forward on the user's next launcher run.
 3. Do not invoke `~/packwrightx-build.sh` while performing static work; its normal path compiles. The user requested that they start the first launcher build themselves.
 4. The existing unsigned SwiftUI/Xcode integration build and unsigned IPA packaging passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
 5. Use a user-provided local package for device validation. Never add it to Git or diagnostics.

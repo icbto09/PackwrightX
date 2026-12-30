@@ -110,3 +110,17 @@ No runtime or memory performance has been measured. Metadata parsing opens a pac
 - The launcher was not invoked because its normal path starts the IPA workflow. Network fast-forward behavior, lock contention, failure preservation, Finder launch, checksum archive creation, and actual skip behavior under a Swift-only change have not been exercised end to end.
 - Static review does not prove that all current or future indirect .NET build imports are included; shared root build files and the direct project-reference tree are included, but new external project references must be added to the fingerprint closure.
 - Xcode and compiler logs are local under `Logs` and can include checkout/build paths. They are not uploaded or committed by the launcher; review before sharing a log externally.
+
+## Mac Terminal access and checkout relocation — 2026-12-30
+
+### Verified
+
+- The launcher symlink initially targeted the checkout at `~/Documents/Codex/2026-12-30/please-begin-phase-1-development-of`. The Codex ancestor carries `com.apple.macl` metadata, and `~/Documents` has an ACL entry denying delete. The user reported Terminal returned `Operation not permitted`; the path is inside the protected Codex workspace. No ACL or privacy permissions were changed.
+- The original checkout was clean on `ios-development` at `7a91d946f7d263d675819b6b8be9cbbb8741a399`. A local clone with full Git history was created at `~/Developer/PackwrightX` on the same branch and commit.
+- Copied the ignored `.build`, `ios/Frameworks`, `native/PackwrightX.NativeAOT/{bin,obj}`, and `src/Packwright.Pkg/{bin,obj}` trees. SHA-256 comparisons passed for the NativeAOT dylib, packaged framework binary, unsigned IPA, and stage marker files. The copied unsigned IPA digest remains `c0a66013c6855a13e07222e2fd818bc71ea9e30b0762440f3a3c73d8123bd1e5`.
+- Repointed `~/packwrightx-build.sh` to `~/Developer/PackwrightX/scripts/packwrightx-build.sh`. `bash ~/packwrightx-build.sh --help` and `bash -n` passed with the shell working directory at the relocated checkout. `~/Developer` and the new checkout show no ACL entries in `ls -le`.
+- A direct native Terminal UI check was blocked by the computer-use tool's app safety policy, not by a macOS permission response. The help command was verified through the shell at the new path; no compile, build, launcher fetch, signing, or CI command ran.
+
+### Assessment
+
+The old path was inside a protected Codex workspace and is consistent with the reported Terminal access error. Moving the user-facing checkout to `~/Developer/PackwrightX` avoids that location without granting Terminal Full Disk Access or changing ACLs. A user-started normal launcher run remains the final verification of Git fetch/fast-forward and build access.

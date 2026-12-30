@@ -78,3 +78,13 @@ The new launcher and fingerprint split receive static review only. Both scripts 
 | Fingerprint split | Source-reviewed; runtime cache behavior unverified | NativeAOT input roots exclude SwiftUI source. Existing marker `238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd` is from the former combined scheme, so the first user build is expected to seed the backend-only marker with one publish. |
 | Artifact preservation | Source-reviewed; failure injection unrun | Build failure exits before staging/promotion; previous artifacts are only moved after a successful build and ZIP check. |
 | Home installation | Passed | `~/packwrightx-build.sh` is an executable symlink to the tracked launcher; `Latest`, `Previous-Builds`, and `Logs` exist and are empty. |
+
+## Relocated Mac checkout — 2026-12-30
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Checkout/history | Passed | `~/Developer/PackwrightX`, branch `ios-development`, commit `7a91d946f7d263d675819b6b8be9cbbb8741a399`; clean worktree and full Git history cloned locally. |
+| Build caches | Passed | Copied `.build` (64M), framework (2.1M), NativeAOT `bin`/`obj` (24M/7.5M), and Pkg `bin`/`obj` (496K/800K). `diff -qr` found all six copied cache trees byte-identical; SHA-256 comparisons passed for the dylib, framework binary, IPA, and stage-marker files. |
+| Launcher path | Passed | Home symlink now targets `~/Developer/PackwrightX/scripts/packwrightx-build.sh`; the symlink is readable/executable and the help path exited 0 from the relocated checkout. |
+| macOS ACL inspection | Passed | The Codex workspace path had `com.apple.macl` metadata and `~/Documents` had a deny-delete ACL entry. No permissions were changed. The new `~/Developer` path had no ACL entries in `ls -le`. |
+| Real build / Terminal UI | Not run | No compilation or launcher build was started. Native Terminal UI inspection was blocked by the computer-use policy, so the final check was a shell invocation from the new checkout. |

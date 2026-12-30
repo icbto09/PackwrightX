@@ -31,7 +31,7 @@ The Swift layer decodes a package summary and selected metadata entries. Parsing
 
 ## Build and packaging
 
-`scripts/build-ios-ipa.sh` remains the resumable build implementation. `scripts/packwrightx-build.sh` is installed locally through `~/packwrightx-build.sh`; it fetches `origin/ios-development`, requires a clean worktree, refuses local-ahead/diverged history, fast-forwards only, then runs `bash scripts/build-ios-ipa.sh --unsigned-ipa`. It never resets or stashes. A token-owned atomic lock prevents concurrent launcher builds. The public invocation is `~/packwrightx-build.sh`.
+`scripts/build-ios-ipa.sh` remains the resumable build implementation. The Mac mini's user-facing build checkout is `~/Developer/PackwrightX`, outside the Codex workspace. `scripts/packwrightx-build.sh` is installed locally through `~/packwrightx-build.sh`; it fetches `origin/ios-development`, requires a clean worktree, refuses local-ahead/diverged history, fast-forwards only, then runs `bash scripts/build-ios-ipa.sh --unsigned-ipa`. It never resets or stashes. A token-owned atomic lock prevents concurrent launcher builds. The public invocation is `~/packwrightx-build.sh`.
 
 Build stage fingerprints are layered. `BACKEND_FINGERPRINT` covers the NativeAOT project, the complete directly referenced `src/Packwright.Pkg` source/configuration tree, shared .NET build configuration, build script, and toolchain. `FRAMEWORK_FINGERPRINT` adds `ios/NativeABI`. `FRONTEND_FINGERPRINT` adds the SwiftUI source, Xcode project, export settings, and bundled license files. Generated `bin`, `obj`, `.build`, DerivedData, archive/app/framework outputs, and generated binaries are excluded. A SwiftUI-only source edit therefore changes frontend stages without changing NativeAOT inputs.
 

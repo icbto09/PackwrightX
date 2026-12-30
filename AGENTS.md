@@ -28,6 +28,7 @@ Keep verified results, assumptions, and untested work distinct. Include exact co
 - Preserve the local `~/packwrightx-build.sh` launcher contract: clean worktree, `ios-development` only, fetch and fast-forward only, no reset/stash/rebase, one concurrent launcher, and `--unsigned-ipa` only. Keep artifacts local under `~/PackwrightX-Artifacts/`, rotate only after a successful validated package, and never upload or commit them.
 - Keep NativeAOT, framework, and frontend fingerprints separated so SwiftUI-only changes do not invalidate NativeAOT. When adding backend project references or shared build configuration, update the complete backend input closure and document the change.
 - Do not run the local launcher to validate it: its normal path starts compilation. Static checks and its early `--help` path are safe; a real build requires the user's build authorization.
+- Install the user-facing launcher against a checkout outside protected Codex workspace directories (the Mac mini build checkout is `~/Developer/PackwrightX`). Do not respond to a path-access failure by granting broad Full Disk Access or weakening ACLs; relocate the checkout and preserve its ignored build caches instead.
 - Use `[skip ci]` in every commit message.
 - Never commit game files, package samples, user data, credentials, provisioning profiles, signing keys, or sensitive diagnostic output. Keep package processing local.
 - Preserve the existing desktop functionality, GPL-3.0 terms, and upstream/third-party attribution.

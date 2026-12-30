@@ -13,6 +13,7 @@
 - Compile/link the Release SwiftUI app with signing disabled; verify the app imports both C exports and embeds the framework.
 - Add and exercise resumable unsigned app/IPA stages without configuring signing.
 - Add the local `~/packwrightx-build.sh` launcher, safe clean-tree fast-forward, backend/framework/frontend fingerprints, local artifact rotation, checksums, and provenance. The first launcher build remains a user action.
+- Move the user-facing build checkout outside the protected Codex workspace to `~/Developer/PackwrightX`, preserve Git history and ignored build caches, and verify the home launcher help path.
 
 ### Outstanding, priority order
 
