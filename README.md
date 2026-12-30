@@ -350,6 +350,10 @@ dotnet publish src/Packwright.App -c Release -r osx-x64   --self-contained true 
 
 Any system can publish for any target.
 
+### PackwrightX iOS build (macOS)
+
+On the Mac mini, run `~/packwrightx-build.sh` in Terminal. The launcher fetches and fast-forwards `origin/ios-development` only when the checkout is clean and has no local-only commits, then runs the resumable unsigned IPA workflow. It keeps the latest IPA, previous successful builds, SHA-256 checksums, build provenance, and logs under `~/PackwrightX-Artifacts/`. The IPA is unsigned and must be re-signed by a sideloading tool before iOS can install it. Builds and package processing stay on the Mac; no game files are uploaded.
+
 The installers are built from a publish folder: `installer/Packwright.iss` (Inno Setup 6, Windows), `installer/linux/build-packages.sh` (`.deb`, `.rpm`, Arch `.pkg.tar.zst` and AppImage; the tools it needs are listed at its top, and `installer/linux/check-packages.sh` installs and runs the Arch package and the AppImage before a release), and the macOS disk image step in `.github/workflows/release.yml`.
 
 ## Releases

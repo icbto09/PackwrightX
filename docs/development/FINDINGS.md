@@ -92,3 +92,21 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 ## Performance observations
 
 No runtime or memory performance has been measured. Metadata parsing opens a package stream and projects only package header/CNT information; it does not enumerate or extract inner PFS content. The JSON two-call C contract parses once to size the response and again to fill it, so the initial UI operation intentionally performs two metadata reads. Measure this against representative local files before changing the ABI or adding caching.
+
+## Local launcher and artifact workflow — 2026-12-30
+
+### Verified by source review
+
+- `scripts/packwrightx-build.sh` resolves a home-directory symlink to the tracked script, takes an atomic per-user lock, checks the branch and complete worktree status, fetches only `origin/ios-development`, and permits only a fast-forward. A local-only commit or divergence stops before the build; there is no reset, rebase, or stash path.
+- The launcher re-executes after a fast-forward so it runs the newly updated script. A token stored in the lock directory carries lock ownership across that handoff. A pre-existing lock is never removed automatically; a stale lock requires manual inspection.
+- The launcher uses the existing `scripts/build-ios-ipa.sh --unsigned-ipa` path and pipes output through `tee` so Terminal remains live and a local log is retained.
+- Artifact promotion is post-build. The IPA is ZIP-tested, copied to a same-filesystem staging directory, checksummed, checksum-verified, and given a provenance record before `Latest` is changed. An old successful three-file set is moved as one directory into `Previous-Builds`.
+- SHA sidecars and provenance contain the output artifact name, digest, commit, UTC timestamp, stage fingerprints, and tool versions. They do not contain selected package paths or package contents.
+- NativeAOT, framework, and frontend input trees are now separate. A Swift-only source edit is not in the backend input set. Build-script or backend/toolchain changes intentionally invalidate backend work; ABI-only changes invalidate framework and frontend; app/Xcode source changes invalidate frontend stages only.
+- The current generated native/framework stage marker is `238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`, from the former combined scheme. It cannot prove the new backend-only fingerprint. The first user-started build is therefore expected to republish NativeAOT once; this cache migration has not been run.
+
+### Not yet observed
+
+- The launcher was not invoked because its normal path starts the IPA workflow. Network fast-forward behavior, lock contention, failure preservation, Finder launch, checksum archive creation, and actual skip behavior under a Swift-only change have not been exercised end to end.
+- Static review does not prove that all current or future indirect .NET build imports are included; shared root build files and the direct project-reference tree are included, but new external project references must be added to the fingerprint closure.
+- Xcode and compiler logs are local under `Logs` and can include checkout/build paths. They are not uploaded or committed by the launcher; review before sharing a log externally.

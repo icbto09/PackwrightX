@@ -52,13 +52,24 @@ Build identifiers and artifact hashes, including Xcode build description signatu
 
 **Readiness:** the app/framework link and unsigned packaging are validated. The first functional iPhone test is conditional on an authorized sideloading tool re-signing the IPA; do not configure signing or start the signed IPA workflow until explicitly authorized. See `STATUS.md` and `TESTING.md`.
 
+## Local build launcher and artifacts
+
+The tracked launcher is `scripts/packwrightx-build.sh`, installed on the Mac mini as `~/packwrightx-build.sh`. The one-line user command is `~/packwrightx-build.sh`. It resolves the symlink back to the checkout, takes a per-user atomic lock, requires branch `ios-development` and a clean tracked/untracked worktree, fetches `origin/ios-development`, rejects local-ahead or divergent commits, and runs `git merge --ff-only`. It then re-executes the latest tracked launcher and invokes `bash scripts/build-ios-ipa.sh --unsigned-ipa`. No reset, rebase, stash, signing configuration, CI, or build occurs during installation.
+
+Successful artifacts live outside Git in `~/PackwrightX-Artifacts/Latest`, `Previous-Builds`, and `Logs`. Build output remains visible in Terminal and is also logged. After a successful build and ZIP validation, the launcher stages an unsigned IPA named with the full commit hash, UTC timestamp, and process suffix, creates and verifies a SHA-256 sidecar, and writes a text provenance record with branch, commit, timestamp, command, architecture status, tool versions, and stage fingerprints. It promotes this artifact set to `Latest`, preserving the former successful set in `Previous-Builds`, then asks Finder to open `Latest`. A failed build does not rotate artifacts. The launcher does not upload or commit artifacts.
+
+The build script now separates `BACKEND_FINGERPRINT` (NativeAOT + referenced Pkg source/config + shared .NET settings + script + toolchain), `FRAMEWORK_FINGERPRINT` (backend + NativeABI), and `FRONTEND_FINGERPRINT` (framework + SwiftUI/Xcode/export/legal resources). SwiftUI-only changes are outside the backend hash. The source-reviewed behavior has not yet been exercised through a launcher build; no build was initiated as part of this work. Inspect `FINDINGS.md` and the latest section of `CHANGELOG.md` for validation limits and commit linkage.
+
+The current generated native/framework marker is the old combined value `238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`. It does not establish the new backend-only cache key, so expect one NativeAOT publish on the first user-started launcher run. This is the planned cache migration; it has not been run.
+
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Latest source/build-validation commit: `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`). Confirm this commit and its ledger hash follow-up are pushed to `ios-development`.
-3. The unsigned SwiftUI/Xcode integration build and unsigned IPA packaging have passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
-4. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
-5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.
+2. Confirm the latest local-launcher and documentation commits are pushed to `ios-development`; use the exact commit IDs in the changelog follow-up.
+3. Do not invoke `~/packwrightx-build.sh` while performing static work; its normal path compiles. The user requested that they start the first launcher build themselves.
+4. The existing unsigned SwiftUI/Xcode integration build and unsigned IPA packaging passed. Select a sideload/re-signing route before the first iPhone test; do not store credentials/profiles in Git.
+5. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
+6. Update all seven development docs alongside each meaningful change/discovery. Persistent app diagnostics must never contain paths or exception messages.
 
 ## Design boundaries and next decisions
 

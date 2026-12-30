@@ -66,3 +66,15 @@ Generated archive: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`.
 - No user package or game file was used or added to Git.
 
 The app and framework compile/link and archive checks pass. Readiness for functional testing is conditional on a sideload tool re-signing the unsigned IPA; device behavior remains unverified.
+
+## Local launcher — 2026-12-30
+
+The new launcher and fingerprint split receive static review only. Both scripts pass `bash -n`; running `~/packwrightx-build.sh --help` prints usage and exits before Git, lock, or build paths. The home symlink is executable, and all three requested artifact directories exist. `git diff --check` passes. No launcher build, fetch/fast-forward, IPA copy, signing operation, CI, or device test is initiated in this change. Therefore no new artifact, build identifier, checksum, or build log exists for this work.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Shell syntax | Passed | `bash -n scripts/build-ios-ipa.sh` and `bash -n scripts/packwrightx-build.sh` both exited 0. |
+| Launcher help | Passed | `~/packwrightx-build.sh --help` exited 0 without lock, fetch, or build setup. |
+| Fingerprint split | Source-reviewed; runtime cache behavior unverified | NativeAOT input roots exclude SwiftUI source. Existing marker `238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd` is from the former combined scheme, so the first user build is expected to seed the backend-only marker with one publish. |
+| Artifact preservation | Source-reviewed; failure injection unrun | Build failure exits before staging/promotion; previous artifacts are only moved after a successful build and ZIP check. |
+| Home installation | Passed | `~/packwrightx-build.sh` is an executable symlink to the tracked launcher; `Latest`, `Previous-Builds`, and `Logs` exist and are empty. |

@@ -6,7 +6,9 @@
 
 **Latest source update:** `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`).
 
-**Readiness:** **SwiftUI/Xcode integration and unsigned IPA packaging passed.** The app links the NativeAOT framework for arm64. The app Mach-O minimum is iOS 17.0; the embedded framework Mach-O minimum is iOS 12.2. The generated IPA is unsigned and must be re-signed by a sideloading tool before iOS can install it. No iPhone installation or functional package test has run.
+**Readiness:** **Local launcher is ready for a user-started build.** It updates only a clean, non-ahead `ios-development` checkout, preserves resumable stages, and archives successful unsigned IPAs locally. No build was started while implementing it. The existing app and unsigned IPA integration has passed, but an unsigned IPA still needs re-signing before iOS can install it. No iPhone installation or functional package test has run.
+
+**Cache note:** the current local stage marker (`238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`) uses the prior combined fingerprint. The first launcher build will likely republish NativeAOT once to establish the new backend-only marker; later SwiftUI-only changes will leave that marker current.
 
 ## Completed
 
@@ -15,6 +17,8 @@
 - App and framework executables are arm64. The app’s actual Mach-O `LC_BUILD_VERSION` reports iOS 17.0; the framework reports iOS 12.2. Both use the iOS 27.3 SDK.
 - A repeat unsigned IPA run skipped NativeAOT publish, framework packaging, Xcode app build, and IPA packaging.
 - Build outputs remain ignored. No signing identity, provisioning profile, CI, or game package was used.
+- `~/packwrightx-build.sh` is the local one-line launcher. It uses an atomic lock, preserves `Latest` on failed builds, and stores successful artifacts, checksums, provenance, and logs under `~/PackwrightX-Artifacts/`.
+- NativeAOT, framework, and frontend fingerprints are separated. SwiftUI-only source changes do not enter the backend fingerprint.
 
 ## Active work and limits
 
@@ -24,6 +28,7 @@
 
 ## Next steps
 
-1. Select an authorized sideloading/re-signing path without committing credentials or provisioning material.
-2. Install on an ARM64 iPhone and parse a user-provided local CNT-backed package; record device/build IDs and path-free diagnostic results.
-3. Keep Apple signing setup and the signed IPA workflow deferred until explicitly authorized.
+1. Run `~/packwrightx-build.sh` from Terminal when ready; the launcher was not run here because it initiates the build.
+2. Select an authorized sideloading/re-signing path without committing credentials or provisioning material.
+3. Install on an ARM64 iPhone and parse a user-provided local CNT-backed package; record device/build IDs and path-free diagnostic results.
+4. Keep Apple signing setup and the signed IPA workflow deferred until explicitly authorized.

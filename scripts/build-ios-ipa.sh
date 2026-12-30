@@ -92,18 +92,11 @@ esac
 
 mkdir -p "$MARKER_DIR" "$LOG_DIR"
 
-source_fingerprint() {
+fingerprint_tree() {
+    local source_file
+    local -a input_paths=("$@")
     {
-        find \
-            "$ROOT/native/PackwrightX.NativeAOT" \
-            "$ROOT/src/Packwright.Pkg" \
-            "$ROOT/ios/PackwrightX" \
-            "$ROOT/ios/NativeABI" \
-            "$ROOT/ios/PackwrightX.xcodeproj" \
-            "$ROOT/ios/ExportOptions.plist" \
-            "$ROOT/scripts/build-ios-ipa.sh" \
-            "$ROOT/LICENSE" \
-            "$ROOT/THIRD_PARTY_NOTICES.md" \
+        find "${input_paths[@]}" \
             \( -type d \( \
                 -name .git -o -name bin -o -name obj -o -name .build \
                 -o -name DerivedData -o -name xcuserdata -o -name project.xcworkspace \
@@ -116,15 +109,39 @@ source_fingerprint() {
                 ! -name '*.d' ! -name '*.dll' ! -name '*.pdb' ! -name '*.class' \
                 -print \) \
             | LC_ALL=C sort \
-            | while IFS= read -r source_file; do shasum -a 256 "$source_file"; done
-        printf 'dotnet=%s\nxcode=%s\nios-sdk=%s\n' \
-            "$DOTNET_VERSION" "$(xcodebuild -version | tr '\n' ' ')" "$SDK_VERSION"
+            | while IFS= read -r source_file; do
+                printf '%s  ' "${source_file#"$ROOT"/}"
+                shasum -a 256 "$source_file" | awk '{print $1}'
+            done
     } | shasum -a 256 | awk '{print $1}'
 }
 
-NATIVE_FINGERPRINT="$(source_fingerprint)"
-APP_FINGERPRINT="$(printf '%s\nteam=%s\nbundle=%s\n' "$NATIVE_FINGERPRINT" "${DEVELOPMENT_TEAM:-}" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
-UNSIGNED_FINGERPRINT="$(printf '%s\nmode=unsigned\nbundle=%s\n' "$NATIVE_FINGERPRINT" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
+BACKEND_INPUTS=(
+    "$ROOT/native/PackwrightX.NativeAOT"
+    "$ROOT/src/Packwright.Pkg"
+    "$ROOT/scripts/build-ios-ipa.sh"
+)
+for shared_build_file in Directory.Build.props Directory.Build.targets Directory.Packages.props global.json NuGet.Config; do
+    if [[ -f "$ROOT/$shared_build_file" ]]; then
+        BACKEND_INPUTS+=("$ROOT/$shared_build_file")
+    fi
+done
+TOOLCHAIN_FINGERPRINT="$(printf 'dotnet=%s\nxcode=%s\nios-sdk=%s\n' \
+    "$DOTNET_VERSION" "$(xcodebuild -version | tr '\n' ' ')" "$SDK_VERSION" \
+    | shasum -a 256 | awk '{print $1}')"
+BACKEND_FINGERPRINT="$(printf '%s\n%s\n' \
+    "$(fingerprint_tree "${BACKEND_INPUTS[@]}")" "$TOOLCHAIN_FINGERPRINT" \
+    | shasum -a 256 | awk '{print $1}')"
+FRAMEWORK_FINGERPRINT="$(printf '%s\n%s\n' \
+    "$BACKEND_FINGERPRINT" "$(fingerprint_tree "$ROOT/ios/NativeABI")" \
+    | shasum -a 256 | awk '{print $1}')"
+FRONTEND_FINGERPRINT="$(printf '%s\n%s\n' \
+    "$FRAMEWORK_FINGERPRINT" \
+    "$(fingerprint_tree "$ROOT/ios/PackwrightX" "$ROOT/ios/PackwrightX.xcodeproj" \
+        "$ROOT/ios/ExportOptions.plist" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md")" \
+    | shasum -a 256 | awk '{print $1}')"
+APP_FINGERPRINT="$(printf '%s\nteam=%s\nbundle=%s\n' "$FRONTEND_FINGERPRINT" "${DEVELOPMENT_TEAM:-}" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
+UNSIGNED_FINGERPRINT="$(printf '%s\nmode=unsigned\nbundle=%s\n' "$FRONTEND_FINGERPRINT" "$BUNDLE_ID" | shasum -a 256 | awk '{print $1}')"
 
 stage_is_current() {
     local stage_name="$1"
@@ -167,10 +184,10 @@ verify_unsigned_app() {
     } | tee "$LOG_DIR/unsigned-app-macho.log"
 }
 
-if stage_is_current native "$NATIVE_DYLIB" "$NATIVE_FINGERPRINT"; then
+if stage_is_current native "$NATIVE_DYLIB" "$BACKEND_FINGERPRINT"; then
     echo "Skipping NativeAOT publish (current artifact found)."
 else
-    run_logged native "$NATIVE_FINGERPRINT" dotnet publish "$NATIVE_PROJECT" \
+    run_logged native "$BACKEND_FINGERPRINT" dotnet publish "$NATIVE_PROJECT" \
         --configuration Release \
         --runtime ios-arm64 \
         --self-contained true \
@@ -183,7 +200,7 @@ if [[ ! -f "$NATIVE_DYLIB" ]]; then
     exit 1
 fi
 
-if stage_is_current framework "$FRAMEWORK/PackwrightXNative" "$NATIVE_FINGERPRINT"; then
+if stage_is_current framework "$FRAMEWORK/PackwrightXNative" "$FRAMEWORK_FINGERPRINT"; then
     echo "Skipping framework packaging (current artifact found)."
 else
     rm -rf "$FRAMEWORK"
@@ -194,7 +211,7 @@ else
     cp "$ROOT/ios/NativeABI/Info.plist" "$FRAMEWORK/Info.plist"
     install_name_tool -id @rpath/PackwrightXNative.framework/PackwrightXNative "$FRAMEWORK/PackwrightXNative"
     xcrun lipo -verify_arch arm64 "$FRAMEWORK/PackwrightXNative"
-    printf '%s\n' "$NATIVE_FINGERPRINT" > "$MARKER_DIR/framework.sha256"
+    printf '%s\n' "$FRAMEWORK_FINGERPRINT" > "$MARKER_DIR/framework.sha256"
 fi
 
 if [[ "$NATIVE_ONLY" -eq 1 ]]; then

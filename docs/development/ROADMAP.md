@@ -12,6 +12,7 @@
 - Package and inspect the ARM64 framework; verify both ABI exports, system-only dependencies, and successful resume skips.
 - Compile/link the Release SwiftUI app with signing disabled; verify the app imports both C exports and embeds the framework.
 - Add and exercise resumable unsigned app/IPA stages without configuring signing.
+- Add the local `~/packwrightx-build.sh` launcher, safe clean-tree fast-forward, backend/framework/frontend fingerprints, local artifact rotation, checksums, and provenance. The first launcher build remains a user action.
 
 ### Outstanding, priority order
 
@@ -20,6 +21,7 @@
 3. Do not configure Apple signing or run the signed IPA workflow until the user explicitly authorizes those steps.
 4. Decide whether to wire header-only retail FIH parsing through an AOT-safe lower-level seam.
 5. Define stream/storage operation contracts and prototype bounded read/write without changing desktop behavior.
+6. When the user starts the launcher, verify its first real run, archive/checksum/provenance output, and stage-resume results. The current implementation has static evidence only.
 
 ### Phase 1 completion criteria
 

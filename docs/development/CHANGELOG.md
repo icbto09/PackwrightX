@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Local launcher and artifact management
+
+- **Commit:** to be recorded in the immediate documentation follow-up after this change is committed.
+- **Base:** `bd1e2b58192a51290786b02f39eaf33d61037cf6` (`ios-development` before this update).
+- **Affected files:** `scripts/packwrightx-build.sh`, `scripts/build-ios-ipa.sh`, `README.md`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files; local installation at `~/packwrightx-build.sh` and local directories under `~/PackwrightX-Artifacts/`.
+- **Rationale:** provide a safe one-command local build path with resumable stages and durable, auditable IPA artifacts while keeping all build output on the Mac mini.
+- **Changes:** the launcher checks a clean `ios-development` checkout, fetches and fast-forwards only, rejects ahead/diverged history, serializes builds with a lock, invokes the existing unsigned IPA workflow, logs live Terminal output, and stages checksum/provenance sidecars before promoting `Latest`. Successful prior artifacts move to `Previous-Builds`; failures before promotion leave them intact. The build script now uses backend, framework, and frontend fingerprint layers so SwiftUI-only edits do not invalidate NativeAOT. Since the existing native marker is from the former combined scheme, the first user build is expected to republish NativeAOT once and seed the new backend cache. README and required development records describe the command and limitations.
+- **Validation:** both scripts passed `bash -n`; `~/packwrightx-build.sh --help` exited before Git/lock/build setup; the installed symlink and empty artifact directories were checked; `git diff --check` passed. No normal launcher invocation, launcher Git fetch, compilation, signing, IPA packaging, CI, or device test. First real launcher/artifact flow remains unverified by design.
+- **Readiness:** installed launcher is ready for the user's first Terminal build. The resulting IPA remains unsigned and requires a later sideload re-signing step before iOS installation.
+
 ## 2026-12-30 — Unsigned SwiftUI integration and IPA packaging
 
 - **Commit:** `2e5a89868901e5a32c709bdd901605da870bf45c` (`Build unsigned PackwrightX iOS app [skip ci]`).

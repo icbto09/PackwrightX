@@ -25,6 +25,9 @@ Keep verified results, assumptions, and untested work distinct. Include exact co
 - Do not configure Apple signing or run the full IPA workflow until the NativeAOT backend has been validated and the user explicitly authorizes those steps.
 - Unsigned IPA mode must explicitly disable code signing and must be documented as requiring a sideloading signer before iOS installation; never describe the unsigned archive as directly installable.
 - Preserve the single-script macOS IPA workflow in `scripts/build-ios-ipa.sh`; document changes to it.
+- Preserve the local `~/packwrightx-build.sh` launcher contract: clean worktree, `ios-development` only, fetch and fast-forward only, no reset/stash/rebase, one concurrent launcher, and `--unsigned-ipa` only. Keep artifacts local under `~/PackwrightX-Artifacts/`, rotate only after a successful validated package, and never upload or commit them.
+- Keep NativeAOT, framework, and frontend fingerprints separated so SwiftUI-only changes do not invalidate NativeAOT. When adding backend project references or shared build configuration, update the complete backend input closure and document the change.
+- Do not run the local launcher to validate it: its normal path starts compilation. Static checks and its early `--help` path are safe; a real build requires the user's build authorization.
 - Use `[skip ci]` in every commit message.
 - Never commit game files, package samples, user data, credentials, provisioning profiles, signing keys, or sensitive diagnostic output. Keep package processing local.
 - Preserve the existing desktop functionality, GPL-3.0 terms, and upstream/third-party attribution.
