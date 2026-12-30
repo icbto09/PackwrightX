@@ -49,7 +49,7 @@ The original scaffold passed static-only checks: shell syntax, plist/project syn
 ## Immediate continuation instructions
 
 1. Read `AGENTS.md` and all files under `docs/development/` before changing code.
-2. Verify this update is committed and pushed to `ios-development` using a commit message containing `[skip ci]`; update the changelog with known exact commit hashes in the next ledger update.
+2. Source and audit update commit: `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`). Confirm this commit and its documentation follow-up are pushed to `ios-development`.
 3. Do not build until the user explicitly approves. Then start with `scripts/build-ios-ipa.sh --native-only` and preserve all AOT warnings/logs. Do not suppress warnings.
 4. Only after the native stage validates, configure signing and get approval for full archive/export. Use a user-provided local package for device validation. Never add it to Git or diagnostics.
 5. Update all seven development docs alongside each meaningful change/discovery. Persistent diagnostic logs must never contain paths or exception messages.

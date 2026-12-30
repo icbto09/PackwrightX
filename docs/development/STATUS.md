@@ -4,6 +4,8 @@
 
 **Branch:** `ios-development` from baseline `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
+**Latest source update:** `04bb57a9808da083d04beccf0a3c076861d49e67` (`Prepare PackwrightX NativeAOT preflight [skip ci]`).
+
 **Readiness:** **Ready for the first NativeAOT-only build when explicitly authorized.** The SDK and ARM64 host were verified; compilation has not been started. **Not ready for a full IPA.** Defer Apple signing setup and IPA compilation until the backend passes NativeAOT validation.
 
 ## Completed
