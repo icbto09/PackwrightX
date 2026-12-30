@@ -1,0 +1,5 @@
+framework module PackwrightXNative {
+    umbrella header "PackwrightXNative.h"
+    export *
+    module * { export * }
+}

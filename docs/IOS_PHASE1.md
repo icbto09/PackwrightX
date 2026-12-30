@@ -1,0 +1,83 @@
+# PackwrightX iOS Phase 1
+
+**Status:** source audit and build scaffolding are in place. The first NativeAOT publish and Xcode archive have not been run.
+
+**Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
+
+**Attribution:** PackwrightX is based on [itsmemac/Packwright](https://github.com/itsmemac/Packwright). Keep the upstream copyright notices, `LICENSE`, and `THIRD_PARTY_NOTICES.md` with all derived work.
+
+## Architecture
+
+The iOS app is a native SwiftUI target in `ios/PackwrightX.xcodeproj`. It does not host Avalonia or a managed .NET runtime. The `native/PackwrightX.NativeAOT` class library targets `net10.0`, enables NativeAOT, and exports C calling-convention functions marked with `UnmanagedCallersOnly`. The build packages the resulting ARM64 shared library in an iOS framework with a hand-written C header and module map. Swift imports that module and exchanges UTF-8 JSON through fixed-width C buffers.
+
+The initial backend operation calls the existing `Packwright.Pkg.Reader.PkgPackage.Open` parser and returns a small JSON projection of real PKG metadata. It disposes the package handle after projection. The first boundary supports CNT-backed packages; the header-only FIH fallback for retail packages without embedded CNT metadata is not wired in yet. The bridge reports parser exceptions as an explicit error response; it does not invent metadata or suppress NativeAOT analysis warnings.
+
+The NativeAOT project references `Packwright.Pkg` directly. It does not reference the desktop app, Core, Containers, or UFS2 in this first slice, which keeps the AOT dependency graph focused on the existing package engine.
+
+The app presents the system file importer, holds the selected URL's security-scoped access while parsing, and displays the package kind, content ID, size, and metadata entries. Package bytes stay on device. The persistent log is stored under the app's Application Support directory; it records operation events and errors, not package contents.
+
+The NativeAOT library is a shared library because .NET's native library guidance documents shared libraries as the supported NativeAOT library mode and packages the iOS `.dylib` in a framework for Xcode. It is not a static library. [Microsoft's iOS-like framework guide](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ios-like-platforms/creating-and-consuming-custom-frameworks) documents this framework packaging path, and [the NativeAOT library overview](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/libraries) says only shared libraries are officially supported.
+
+## Backend audit
+
+The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.Containers`, and `src/Packwright.Ufs2`, including their project references and the desktop app boundary.
+
+| Area | Finding | iOS treatment |
+| --- | --- | --- |
+| Package metadata | `Ps5PkgReader` and `PkgPackage` parse PKG headers, CNT entries, and segments using managed stream and binary-reading code. | The bridge calls `PkgPackage.Open` as-is for CNT-backed packages. Header-only retail FIH fallback remains outstanding. |
+| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The AOT publish must report and resolve any trim/AOT warnings. |
+| Containers and UFS2 | `Packwright.Containers` uses `ZstdSharp.Port`; `Packwright.Core` references it and UFS2. `DriveIO` is explicitly Windows-only and P/Invokes `kernel32.dll` for raw device I/O. | Do not expose raw-device operations in the iOS app. Keep the existing desktop implementation intact. |
+| Core optional libraries | `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp` for image work. Core also contains network and console-transfer services. | The native boundary calls the package parser only. AOT output must confirm unused image/network code and native assets are trimmed cleanly. No remote lookup or transfer is part of the iOS flow. |
+| Intrinsics | CRC-32C checks `Sse42.X64.IsSupported` and has a table-based fallback. | ARM64 should take the managed fallback; confirm through ARM64 publish and a device package parse. |
+| Memory mapping | `Packwright.Pkg` includes wrappers around `MemoryMappedViewAccessor` for PFS helpers. The package metadata path used here reads through `FileStream`; the audit found no `MemoryMappedFile.CreateFromFile` call in the backend source. | No memory-mapped access is used by the first operation. Validate any later inner-image path against iOS and NativeAOT before enabling it. |
+| Desktop UI and APIs | `Packwright.App` is an Avalonia desktop executable (`WinExe`, `Avalonia.Desktop`) and contains desktop window, shell/process, registry, and desktop storage-provider code. | The iOS target has separate SwiftUI files and does not reference `Packwright.App`. |
+| Dynamic loading and reflection | No explicit assembly loading or `Reflection.Emit` use was found in the audited backend directories. | The focused bridge JSON serialization uses a source-generated `JsonSerializerContext`. If Core services are added to the iOS closure later, analyze their serializer and reflection paths then. Keep all publish warnings visible. |
+| System.Drawing | No `System.Drawing` use was found in the audited backend directories. | No action for the metadata slice. |
+
+The source audit is not proof of NativeAOT compatibility. Microsoft requires a real `dotnet publish` and resolution of trimming/AOT warnings to verify a NativeAOT app. No warnings are disabled in the new project.
+
+## Build and toolchain
+
+The single entry point supports a first NativeAOT-only pass without signing credentials and a full package pass:
+
+```sh
+./scripts/build-ios-ipa.sh --native-only
+DEVELOPMENT_TEAM=YOURTEAMID BUNDLE_ID=your.unique.bundle.id ./scripts/build-ios-ipa.sh
+```
+
+The script resumes completed stages when their source/toolchain fingerprint matches. `--native-only` publishes `ios-arm64`, packages the shared library and C module as `PackwrightXNative.framework`, and checks the framework architecture. The full invocation also archives the SwiftUI app and exports a development IPA. Per-stage output is kept under `.build/ios-arm64/logs/`. `--force` reruns all stages. Build outputs and the generated framework are ignored by Git.
+
+Toolchain observed on the Mac mini on 2026-12-30:
+
+- Xcode 27.3 (build 27C47), selected at `/Applications/Xcode.app/Contents/Developer`.
+- iOS device and simulator SDK 27.3.
+- Apple Swift 6.4.4, target `arm64-apple-macosx27.0.0`.
+- Xcode `clang` and `install_name_tool` available.
+- `dotnet` is not installed or on `PATH`; no .NET SDK or NativeAOT runtime pack is available to this checkout.
+- `security find-identity -v -p codesigning` reports zero valid code-signing identities.
+
+The source is prepared for the first build, but the NativeAOT publish is blocked until a .NET 10 SDK is installed. A device IPA also requires a configured Apple Developer team, a unique bundle identifier, and a usable signing identity/profile. This checkout has not attempted signing or provisioning.
+
+No .NET publish, Xcode build/archive, IPA export, CI job, or test suite was run for this preparation pass.
+
+## Future interfaces
+
+Keep the current ABI versioned and avoid passing managed objects or Swift structs across it. The JSON response is suitable for initial metadata display and diagnostic capture.
+
+For extraction, add an opaque operation handle with a stream-oriented backend contract rather than requiring a copy of a large package into app storage. The storage adapter should own security-scoped URL access and destination coordination. Define explicit start/read/cancel/close operations, a cancellation token per operation, and a pollable progress record containing operation ID, phase, completed bytes, total bytes when known, and current item. Callbacks from a background native thread should not be required for the first version.
+
+Keep RecompileX behind a separate backend adapter and capability description. The app should call a stable package-operation interface; Packwright's current engine and a future RecompileX implementation can then report their supported operations independently. Do not make the first iOS package parser depend on an unimplemented RecompileX API.
+
+## Licensing and handling
+
+The repository's GPL-3.0 license and existing third-party notices continue to apply. Preserve source attribution and provide the required corresponding source with any distributed binary. Before distributing an IPA beyond local development, review GPLv3's User Product and installation-information requirements for the intended distribution method. Never add sample game files, test packages, or user-selected package paths to Git, logs, or build artifacts.
+
+## Remaining Phase 1 work
+
+1. Install and verify the .NET 10 SDK on the Mac mini.
+2. Configure the Apple Developer team and unique app bundle identifier for the intended device IPA.
+3. Run the first NativeAOT publish and resolve every compatibility warning or error without suppression.
+4. Archive/export and install the ARM64 IPA on a device; parse a locally supplied package and inspect the persistent diagnostic log.
+5. Validate the real package corpus and edge cases after the user supplies local samples. Do not add those samples to the repository.
+6. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
+7. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.

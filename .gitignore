@@ -4,6 +4,10 @@
 *.user
 *.suo
 publish/
+.build/
+ios/Frameworks/PackwrightXNative.framework/
+ios/PackwrightX.xcodeproj/project.xcworkspace/
+ios/PackwrightX.xcodeproj/xcuserdata/
 
 # Locally built installers
 installer/out/
