@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Record successful Files-mediated RecompileX integration
 
-- **Commit:** to be recorded in the next documentation update; no hash is assigned before commit.
+- **Commit:** `5e810d4d24f8a7fbff180fbf5f59c141432d5da5` (`Record PackwrightX RecompileX device milestone [skip ci]`).
 - **Affected files:** all seven `docs/development/` files and `docs/IOS_PHASE1.md`.
 - **Rationale:** record the user's physical-iPhone end-to-end milestone, preserve the current source and local artifact baseline, and keep the remaining extraction/storage/memory/offline checks distinct.
 - **Changes:** recorded successful extraction of the 33.91 GB PRAGMATA FPKG in 200 seconds, `eboot.bin` and `sce_sys` acceptance by RxProbe, 830 verified compiler-cache hits and 10 misses, successful native conversion and IPA packaging, `Game.dylib` size 1,190,029,160 bytes, IPA size 410,643,872 bytes, replacement of existing PRAGMATA game data, and reproduction of startup logos, main menu, and in-game rendering. Classified this as a successful Files-mediated Phase 3 workflow; no integration code, API, dependency, or build was added by this documentation change. Device/app/build/source identifiers and artifact hashes were not supplied; package and IPA remain outside Git.
