@@ -1,6 +1,6 @@
 # PackwrightX iOS Phase 1
 
-**Status:** Phase 1 NativeAOT and unsigned app/IPA checks passed, and the user reports a successful physical-device metadata test (33.91 GB PRAGMATA FPKG, `PPSA02530`, format v3, 28 entries). For ABI 3, the user reports NativeAOT compilation and framework packaging passed at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; SwiftUI compilation then failed on an unsupported accessibility modifier. The modifier is removed in source, awaiting a local rebuild. No signing or CI was run.
+**Status:** Historical Phase 1 NativeAOT/unsigned app checks and metadata parsing passed. For Phase 2, the user reports a successful physical-device extraction of the 33.91 GB PRAGMATA FPKG in 200 seconds, 17 top-level output items in Files, no recorded diagnostic errors, and successful diagnostic export. The tested app/build/source identity was not supplied. Preserve the current Phase 2 source as the stable baseline; memory, cancellation/recovery, external USB-C storage, and desktop extraction parity remain open. Phase 3 RecompileX integration is planning-only pending review. No build or CI was initiated for this documentation update.
 
 **Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
@@ -34,7 +34,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Dynamic loading and reflection | No explicit assembly loading or `Reflection.Emit` use was found in the audited backend directories. | The focused bridge JSON serialization uses a source-generated `JsonSerializerContext`. If Core services are added to the iOS closure later, analyze their serializer and reflection paths then. Keep all publish warnings visible. |
 | System.Drawing | No `System.Drawing` use was found in the audited backend directories. | No action for the metadata slice. |
 
-The source audit alone was not proof of NativeAOT compatibility. The first real `dotnet publish` for the initial ABI 1 Pkg reference closure completed without unresolved trimming/AOT warnings. No warnings were disabled. A user-reported device metadata test followed; neither result establishes ABI 3 compatibility or extraction behavior.
+The source audit alone was not proof of NativeAOT compatibility. The first real `dotnet publish` for the initial ABI 1 Pkg reference closure completed without unresolved trimming/AOT warnings. No warnings were disabled. The historical ABI 1 publish and metadata device test did not establish ABI 3 compatibility or Phase 2 extraction behavior; the later ABI 3 and extraction reports are recorded below.
 
 ## Build and toolchain
 
@@ -62,25 +62,25 @@ The prior ABI 1 NativeAOT-only stage and unsigned SwiftUI/Xcode app build passed
 
 The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming prior resume behavior for the historical ABI 1 build. No signed archive/export or CI job was run. One visible nonfatal Xcode warning remained because AppIntents metadata extraction was skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
 
-## Phase 2 implementation in source (ABI 3, build/device validation pending)
+## Phase 2 stable implementation and device report (ABI 3)
 
 The ABI 3 bridge exposes PFS file/directory inspection, extraction start/progress/cancel/release, and a terminal wait. It calls the existing `PkgPackage` reader and `ExtractTo`; no second parser or desktop-engine rewrite was added. JSON uses the source-generated `JsonTypeInfo<T>` overload with `Utf8JsonWriter` and a capped 64 MiB buffer. Swift handles response growth, missing terminators, and decode failures with at most four attempts. Progress JSON polling has a five-minute no-change watchdog and 24-hour total limit. On cancellation/error, a native completion signal replaces repeated JSON polling; Files access remains held through native termination.
 
-The user reports that ABI 3 NativeAOT compilation and framework packaging completed at `669dba47e4941b07ee51b52fdb342d10b63499b1`. SwiftUI compilation failed at `ContentView.swift:249:22` with `value of type 'Text' has no member 'accessibilityLiveRegion'`. That modifier was removed. Remaining modifiers were checked against the iOS 17 deployment target: `ContentUnavailableView` is iOS 17, `NavigationStack`/`LabeledContent` are iOS 16, and the other source-reviewed file, text, material, and accessibility modifiers are older. This source review is not a compiler result. Build identifier and full local diagnostics were not supplied.
+The user reports that ABI 3 NativeAOT compilation and framework packaging completed at `669dba47e4941b07ee51b52fdb342d10b63499b1`. SwiftUI compilation then failed at `ContentView.swift:249:22` with `value of type 'Text' has no member 'accessibilityLiveRegion'`; that modifier was removed in `a9a255efe88a5688e0d2f4a44151d100616c2535`. The user later reported a successful physical-device extraction, so a working app was used, but the tested build ID/source revision was not supplied. The earlier source review found the remaining modifiers align with the iOS 17 deployment target; that review alone was not compiler evidence.
 
-Extraction sets `includeMetadata: true`, matching the desktop `Ps5PackageExtraction` call, recreates indexed empty directories, writes real metadata entries beneath `sce_sys`, and puts the PFS title root directly inside the content-ID-named output folder. For packages containing the required title files, this matches the RecompileX iOS guide's `eboot.bin` plus `sce_sys` folder convention. No RecompileX functional test has been performed and missing files are not synthesized. Payload transfer uses a 1 MiB buffer; existing metadata-entry reads still materialize one entry in memory.
+Extraction sets `includeMetadata: true`, matching the desktop `Ps5PackageExtraction` call, recreates indexed empty directories, writes real metadata entries beneath `sce_sys`, and puts the PFS title root directly inside the content-ID-named output folder. The user reports the 33.91 GB PRAGMATA extraction completed in 200 seconds, produced 17 top-level items in Files, had no recorded diagnostic errors, and exported diagnostics successfully. The reported 169.55 MB/s is derived source-package-equivalent throughput, not direct storage-write measurement. The output item list was not supplied, so exact desktop parity and the RecompileX guide's `eboot.bin` plus `sce_sys` convention are not confirmed item-by-item. No RecompileX functional test has been performed and missing files are not synthesized. Payload transfer uses a 1 MiB buffer; existing metadata-entry reads still materialize one entry in memory.
 
 The final destination must not exist. A per-destination exclusive lock protects staging recovery and extraction. Fresh stages have GUID-bound markers; recovery removes only marker-owned, valid matching stage folders. Every path uses canonical relative containment checks. Current-stage cleanup failures remain visible. Unmarked crash orphans are deliberately retained rather than deleted speculatively. These safeguards are source-reviewed only.
 
 The app displays every metadata entry, allows file and destination-folder selection through Files, checks PFS plus metadata capacity with a 5%/128 MiB reserve, and exposes progress, smoothed transfer speed, ETA, cancellation and diagnostic-log export. Security scopes and `NSFileCoordinator` remain active while the worker runs. USB-C media is available through Files when iOS exposes it, but external-provider behavior is not device-tested. If an underlying native file operation never returns, terminal waiting can continue so the app does not revoke access early.
 
-PFS index, DTO and decoded UI memory scale with file count; each metadata entry may also be materialized temporarily. JSON response size is capped at 64 MiB, but total process memory is not constant. No paging or performance measurements exist. The ABI 3 NativeAOT/framework stages are user-reported as compiled; the Swift modifier correction is uncompiled until the user reruns `~/packwrightx-build.sh`.
+PFS index, DTO and decoded UI memory scale with file count; each metadata entry may also be materialized temporarily. JSON response size is capped at 64 MiB, but total process memory is not constant. No paging or peak-memory measurement exists. The ABI 3 NativeAOT/framework stages are user-reported as compiled; a later extraction report indicates a working app was used, but its source revision and binary identity are unknown.
 
-## Future RecompileX interface
+## Phase 3 RecompileX planning (not implemented; review required)
 
 Keep the current ABI versioned and avoid passing managed objects or Swift structs across it. The JSON response is suitable for initial metadata display and diagnostic capture.
 
-Keep RecompileX behind a separate backend adapter and capability description. The app should call stable package-operation concepts; Packwright's current engine and a future RecompileX implementation can report supported operations independently. Do not make the current iOS package path depend on an unimplemented RecompileX API or add networking. The current output folder shape follows RecompileX's documented iOS input convention but is not yet validated by the RecompileX app.
+The [RecompileX iOS guide](https://github.com/icbto09/RecompileX/blob/main/docs/user/IOS-PLAY.md) documents a local title input folder containing `eboot.bin` and `sce_sys`, followed by a separate converter and player flow. The reviewed docs do not specify a PackwrightX API or direct app-to-app interface. Proposed first seam: a versioned local handoff/readiness contract that checks required files/layout and reports stable error categories while keeping extraction in PackwrightX and conversion/runtime in RecompileX. Use Files-mediated handoff as the initial design unless a supported RecompileX mechanism is documented. Do not assume shared app-container access, URL schemes, extensions, direct launch, or networking. Review the exact contract and mechanism before implementation or another build.
 
 ## Licensing and handling
 
@@ -89,7 +89,7 @@ The repository's GPL-3.0 license and existing third-party notices continue to ap
 ## Remaining work
 
 1. Select an authorized sideloading tool and re-sign the unsigned IPA outside the repository; no signing credentials belong in Git.
-2. The user-reported metadata test is complete; record device/build identifiers if available and perform Phase 2 PFS/extraction/storage tests after the user's local build.
+2. The user reports one successful Phase 2 extraction and diagnostic export. Record device/build identifiers if available; do not infer them.
 3. Only when separately authorized, configure Apple signing and run the signed IPA workflow.
 4. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
-5. Measure Phase 2 memory, throughput, cancellation cleanup, low-space/provider-capacity cases, and diagnostic export on device; RecompileX remains a later adapter phase.
+5. Measure peak memory, cancellation cleanup, interrupted-operation recovery, USB-C/provider-capacity cases, and item-level desktop parity. Inspect exported diagnostics. RecompileX remains planning-only until reviewed.

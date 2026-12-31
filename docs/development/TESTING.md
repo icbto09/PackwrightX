@@ -4,7 +4,9 @@
 
 **User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
 
-**Phase 2 ABI 3 build result is partial and user-reported.** At commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, NativeAOT compilation and framework packaging succeeded, then SwiftUI compilation failed on `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. Correction commit `a9a255efe88a5688e0d2f4a44151d100616c2535` removes the modifier and has not been compiled. Build identifier and full local log were not supplied. Earlier complete SwiftUI/Xcode and IPA results below refer to ABI 1 and are historical; the prior unsigned IPA requires re-signing before installation.
+**Phase 2 ABI 3 build result is partial and user-reported.** At commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, NativeAOT compilation and framework packaging succeeded, then SwiftUI compilation failed on `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. Correction commit `a9a255efe88a5688e0d2f4a44151d100616c2535` removes the modifier. The later successful device extraction indicates a working app was used, but does not identify whether that build included the correction or its exact source revision. Earlier complete SwiftUI/Xcode and IPA results below refer to ABI 1 and are historical; the prior unsigned IPA requires re-signing before installation.
+
+**Later Phase 2 physical-device extraction is user-reported as successful.** This demonstrates a working app completed one extraction, but the tested app/build ID and source revision were not supplied; it cannot be mapped to the recorded failed build or the current source with certainty.
 
 ## Toolchain — 2026-12-30
 
@@ -72,6 +74,18 @@ Generated archive: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`.
 
 This report validates the prior metadata feature only. It is not evidence for the current Phase 2 source, PFS extraction, USB-C storage, cancellation, capacity checks, or memory behavior. No package data is stored in this repository.
 
+## Phase 2 physical-device extraction — user-reported
+
+| Check | Result | Evidence supplied by user |
+| --- | --- | --- |
+| Package extraction | Passed | 33.91 GB PRAGMATA FPKG (`PPSA02530`) extracted on a physical device in 200 seconds. |
+| Derived throughput | 169.55 MB/s source-package-equivalent | Calculated from reported package size and duration; not measured storage write throughput. |
+| Files output | Passed | Output folder created in Files with 17 top-level items. Item names and nested completeness were not supplied. |
+| Diagnostics | Passed per report | No diagnostic errors recorded; diagnostic-log export succeeded. Log contents were not provided or independently inspected. |
+| Build/device identity | Not supplied | Device model, iOS version, app/build ID, and tested source revision are unknown. |
+
+This is user-reported evidence of one successful physical-device extraction and diagnostic export. It does not demonstrate peak memory, memory bounds, cancellation, interrupted-operation recovery, USB-C/external-provider writes, capacity edge cases, or full desktop extraction parity. It also does not establish RecompileX import/conversion compatibility.
+
 ## Phase 2 partial build and source review — 2026-12-30
 
 | Check | Result | Evidence |
@@ -79,7 +93,7 @@ This report validates the prior metadata feature only. It is not evidence for th
 | ABI 3 NativeAOT compile | User-reported passed | The user's first Phase 2 local build at commit `669dba47e4941b07ee51b52fdb342d10b63499b1` completed NativeAOT compilation. Exact build ID/log not supplied. |
 | Framework packaging | User-reported passed | Framework packaging completed in that same local build. Architecture, dependencies and exported symbols were not reported. |
 | SwiftUI compile | Failed | `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. |
-| Frontend correction | Source-only | Removed the unsupported modifier; not recompiled. |
+| Frontend correction | Source change; build identity unknown | Removed the unsupported modifier. A later user-reported extraction used a working app, but the user did not identify whether it included this correction. |
 
 Static review of remaining modifiers found no API newer than the iOS 17 deployment target: `ContentUnavailableView` is iOS 17; `NavigationStack` and `LabeledContent` are iOS 16; file import/export and remaining text/accessibility/material modifiers predate iOS 17. This is a source review, not compiler evidence.
 
@@ -90,21 +104,21 @@ Static review of remaining modifiers found no API newer than the iOS 17 deployme
 
 ## Phase 2 validation still outstanding
 
-- User reports ABI 3 NativeAOT compilation and framework packaging succeeded, but the SwiftUI app did not compile. No unsigned app/IPA packaging completed for that build and no CI ran.
-- No physical-device PFS inspection or extraction test; no internal-storage or USB-C Files destination test.
-- No measured peak memory, throughput, ETA accuracy, cancellation latency, staging cleanup, file-provider coordination, or storage-capacity behavior.
-- Diagnostic-log export has source implementation only; no Files export/open test.
+- The earlier ABI 3 build at `669dba47e4941b07ee51b52fdb342d10b63499b1` failed in SwiftUI as recorded above. A later user-reported device extraction indicates a working app was used, but its build ID/revision and ABI 3 symbol/framework evidence are unavailable.
+- The reported destination is Files, but whether it was internal storage or USB-C/external storage is unknown. Item-for-item desktop extraction parity and RecompileX import/conversion have not been checked.
+- No measured peak memory, cancellation latency, interrupted-stage cleanup/recovery, ETA accuracy, external-provider coordination, or low/unknown-capacity behavior.
+- Diagnostic export succeeded per user report, but the exported log was not inspected for path/privacy content in this session.
 - `PkgPackage.ExtractTo` checks cancellation per 1 MiB transfer, reports cleanup failure, and removes only marker-owned stale stages. This is source-reviewed only, not runtime evidence. Metadata entry reads still materialize one entry at a time in memory.
 
-The next validation is the user's own `~/packwrightx-build.sh` run. Confirm the corrected frontend compiles and that matching NativeAOT/framework caches resume. Record the build identifier, architecture, symbols, framework dependencies, actual Mach-O minimum iOS version, diagnostics, device/iOS versions, and operation results before calling Phase 2 verified.
+The Phase 2 source baseline is preserved. Before further build work, review the Phase 3 plan as requested. For any later build/device session, record the exact source commit, artifact/build identifier, device/iOS version, architecture, symbols, framework dependencies, actual Mach-O minimum, diagnostics, memory and operation results.
 
 ## Historical Phase 1 checks not performed at the time
 
 - No Apple signing, provisioning, signed IPA export, or CI.
-- No automated regression suite, memory measurement, or extraction test.
+- No automated regression suite or memory measurement. A later user-reported Phase 2 extraction is recorded above; it does not supply memory, cancellation, external-storage, or parity measurements.
 - No user package or game file was used or added to Git.
 
-The prior app and framework compile/link and archive checks passed. The user-reported Phase 1 metadata test is successful; Phase 2 readiness remains conditional on a local build and the storage/extraction device checks above.
+The prior app and framework compile/link and archive checks passed. The user-reported Phase 1 metadata test and one Phase 2 extraction are successful. Phase 2 remains incomplete pending the build identity and the outstanding memory, cancellation/recovery, external-storage, capacity, parity, and diagnostic-content checks above.
 
 ## Local launcher — 2026-12-30
 

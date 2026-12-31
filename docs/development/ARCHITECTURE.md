@@ -38,7 +38,7 @@ Capacity preflight includes PFS and exported metadata sizes plus `max(5%, 128 Mi
 
 ## UI, diagnostics, and accessibility
 
-All metadata entries are displayed; there is no twelve-entry truncation. PFS paths appear in a lazy `List`. Extraction exposes progress, speed, ETA, current path, and cancellation with accessibility labels/value and live status. Diagnostic export uses the persistent path-free logger and the system file exporter. Persisted logs contain stable operation labels and error types only; selected URLs/paths, package contents, and localized exception messages are excluded. Detailed error text may appear in the UI.
+All metadata entries are displayed; there is no twelve-entry truncation. PFS paths appear in a lazy `List`. Extraction exposes progress, speed, ETA, current path, and cancellation with accessibility labels/value and ordinary accessible status text. Diagnostic export uses the persistent path-free logger and the system file exporter. Persisted logs contain stable operation labels and error types only; selected URLs/paths, package contents, and localized exception messages are excluded. Detailed error text may appear in the UI.
 
 ## Dependencies and compatibility boundaries
 
@@ -46,7 +46,8 @@ All metadata entries are displayed; there is no twelve-entry truncation. PFS pat
 - `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; Containers references `ZstdSharp.Port`; UFS2 has Windows-only `kernel32.dll` raw-device calls. These are outside the iOS call path.
 - PFS index structures scale with package metadata. PFS payload extraction uses streams and bounded chunks.
 - Header-only retail FIH fallback is not connected. Real parser/AOT errors must remain visible.
-- Phase 1 binary evidence below is historical ABI 1 evidence. The user reports that ABI 3 NativeAOT compilation and framework packaging succeeded in the local build at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; the following SwiftUI compile failed. Current frontend correction is uncompiled. Export inspection, final app linking, ARM64/dependency/Mach-O checks for ABI 3 remain for the next user build.
+- Historical complete binary inspection below is ABI 1 evidence. The user reports ABI 3 NativeAOT compilation and framework packaging passed at `669dba47e4941b07ee51b52fdb342d10b63499b1`; that attempt then failed in SwiftUI on an unsupported accessibility modifier, which was removed in source. The user later reports a successful physical-device Phase 2 extraction, confirming that a working app was available, but did not identify its app/build ID or source revision. ABI 3 symbol inspection and exact current-source-to-device-build mapping remain unrecorded.
+- The user-reported Phase 2 extraction completed a 33.91 GB PRAGMATA FPKG in 200 seconds, creating an output folder with 17 top-level items in Files; diagnostic export succeeded and no errors were recorded. `169.55 MB/s` is calculated from package size and elapsed time as source-package-equivalent throughput, not measured destination write speed. This result does not by itself establish exact desktop extraction parity, bounded peak memory, cancellation/recovery, or external-provider behavior.
 
 ## Build, caches, and artifacts
 
@@ -56,7 +57,9 @@ Last verified Mac toolchain is from 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 2
 
 ## Future RecompileX seam
 
-Keep RecompileX behind a separate backend adapter and capability contract. SwiftUI should depend on stable package operations and reported capabilities rather than either engine's internals. Preserve offline operation and do not add a network dependency. The extracted output folder shape is compatible with the documented RecompileX input convention when the package supplies its required title files; integration and gameplay remain unimplemented.
+Phase 3 is plan-only pending review. RecompileX's current [iOS play guide](https://github.com/icbto09/RecompileX/blob/main/docs/user/IOS-PLAY.md) describes a local title folder containing `eboot.bin` and `sce_sys`, which the user-reported PackwrightX extraction result has not yet been checked against item-by-item. The guide describes RecompileX's own converter/player workflow; reviewed documentation does not define a PackwrightX API or a direct app-to-app interface.
+
+Proposed first integration boundary: a versioned, local handoff/readiness contract over the extracted title folder. It should report required-file/layout readiness and stable error categories while leaving package parsing/extraction in PackwrightX and conversion/runtime behavior in RecompileX. The initial user flow can remain Files-mediated unless a reviewed, supported RecompileX import interface is identified. Do not assume shared app-container access, direct launch, URL scheme, extension, or network service. Before implementation, review the contract, exact output layout, and selected handoff mechanism. Keep this independent of the existing package ABI and preserve offline operation.
 
 ## Licensing
 

@@ -12,13 +12,13 @@
 
 ### Still tracked
 
-- ABI 3 NativeAOT compilation and framework packaging are user-reported as passed at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; the SwiftUI compile failed. The current modifier correction is uncompiled. Phase 1's completed app evidence remains historical ABI 1 evidence.
+- ABI 3 NativeAOT compilation and framework packaging are user-reported as passed at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; that attempt's SwiftUI compile failed. The modifier was removed in source, and a later device extraction report indicates a working app was used, but the tested binary identity is unknown. Phase 1's earlier completed app evidence remains historical ABI 1 evidence.
 - Record device model, iOS version, app/build ID and diagnostic evidence when available; do not store user package data.
 - Decide whether to wire the header-only retail FIH fallback through a small AOT-safe seam.
 
 ## Phase 2 — PFS inspection and extraction
 
-### Source implementation prepared (ABI 3; backend compiled per user report, frontend correction pending)
+### Stable source baseline with one successful user-reported device run
 
 - Expose full PFS inspection, opaque extraction lifecycle calls, bounded JSON serialization, and a native terminal wait through ABI 3.
 - Reuse `PkgPackage.Files`, `.Directories`, `OpenFile`, and `ExtractTo`; do not add a second parser/extractor.
@@ -28,25 +28,27 @@
 - Provide Files file/folder selection, a package-named output folder, capacity preflight with a 5% or 128 MiB reserve, progress, smoothed speed, ETA, cancellation, and diagnostic log export.
 - Display all package metadata entries and all indexed PFS files/directories. Cap JSON serialization at 64 MiB and retry transient capacity/decode failures a finite number of times; document index and decoded entry memory scaling.
 - Keep the local launcher and build fingerprints unchanged; no source package or output artifacts enter Git.
-- User-reported build at `669dba47e4941b07ee51b52fdb342d10b63499b1`: NativeAOT and framework packaging passed; SwiftUI compilation failed because `Text.accessibilityLiveRegion` is unavailable. The modifier was removed. This correction is uncompiled.
+- User reports extracting a 33.91 GB PRAGMATA FPKG on a physical device in 200 seconds (169.55 MB/s derived source-package-equivalent rate), creating 17 top-level items in Files, recording no diagnostic errors, and exporting the diagnostic log successfully. Tested device/app/build/source identifiers were not provided.
+- The first recorded ABI 3 build at `669dba47e4941b07ee51b52fdb342d10b63499b1` passed NativeAOT and framework packaging but failed SwiftUI compilation at `Text.accessibilityLiveRegion`. The modifier was removed in `a9a255efe88a5688e0d2f4a44151d100616c2535`; the user-reported extraction shows a working app was later used, but does not identify that binary's source revision.
 
 ### Remaining implementation validation / completion criteria
 
-1. User reruns `~/packwrightx-build.sh`; confirm SwiftUI compiles and matching NativeAOT/framework stages resume from cache. Resolve any remaining visible AOT/Swift/concurrency errors without suppression; verify ABI 3 symbols, ARM64, dependencies, and actual app Mach-O minimum.
-2. Test import and PFS inspection on device, including a package with a large file index; measure memory and ensure the response limit is clear and actionable.
-3. Extract to internal Files and an attached USB-C Files destination; verify content and folder publication, throughput, progress/ETA and provider capacity behavior.
-4. Cancel during a large file and confirm terminal wait, retention of security scopes through worker termination, and removal of staging. Exercise insufficient space, unknown provider capacity, write failure, preexisting output folder and cleanup failure where practical.
-5. Export diagnostics through Files and inspect that no local path, package content or exception text is present.
-6. Record exact build/device IDs, diagnostic evidence, memory measurements, failures and regressions in `TESTING.md` and related docs.
+1. Identify the tested app/build/source revision if available; retain the current Phase 2 source baseline unchanged until a reviewed change is requested.
+2. Measure peak memory and test cancellation during a large file, native terminal wait, cleanup, and recovery after interruption.
+3. Test internal and USB-C/external Files destinations, low/unknown capacity, write failure, and existing output-folder behavior.
+4. Compare all extracted files and directories with desktop-engine output, including metadata, empty directories, and required title files; inspect the exported diagnostic log for privacy.
+5. Record exact build/device IDs, diagnostics, memory measurements, failures, and regressions in `TESTING.md` and related docs.
 
-The phase is **not build-ready as a verified app binary**. Backend compilation and framework packaging are user-reported successes; the current frontend correction is source-ready for the next local incremental build. External storage, runtime extraction, cancellation, cleanup/recovery and memory remain unverified. A native I/O call that never returns can keep the post-cancellation terminal wait active so document access is not released early.
+Phase 2 has a successful user-reported physical-device extraction, but it is **not fully validated**. The tested binary identity is unknown; memory, cancellation/recovery, external storage, exact parity, and log-content inspection remain open. A native I/O call that never returns can keep the post-cancellation terminal wait active so document access is not released early.
 
-## Phase 3 — RecompileX adapter
+## Phase 3 — RecompileX integration (planning only; review gate)
 
-- Define a stable capability/operation contract before implementation.
-- Keep a separate RecompileX adapter; do not couple SwiftUI to engine internals.
-- Preserve local-only processing and avoid adding network requirements.
-- Completion requires independently verified backend behavior, error/progress/cancellation support and device tests.
+- **Current state:** documentation plan only. Do not implement, add dependencies, or start a build until the plan is reviewed.
+- Use RecompileX's documented local input convention (`eboot.bin` plus `sce_sys`) as a candidate handoff contract, then verify actual extracted contents and import behavior on device.
+- First define a versioned readiness/handoff contract: required files/layout, compatibility metadata, stable error categories, and ownership of extracted data. Decide whether a small manifest adds value or whether the folder convention alone is sufficient.
+- Treat Files-mediated handoff as the initial option. RecompileX docs reviewed do not define a PackwrightX API or direct app interface; do not assume shared containers, a URL scheme, extension, direct launch, or network service.
+- Keep package parsing/extraction in PackwrightX and conversion/player behavior in RecompileX behind a separate adapter/capability seam.
+- Completion criteria: user-approved contract and mechanism; local/offline operation; physical-device handoff of a user-owned extracted folder; RecompileX recognizes and accepts it; privacy-safe diagnostics and failure reporting; documented compatibility/version behavior.
 
 ## Phase 4 — release readiness
 
