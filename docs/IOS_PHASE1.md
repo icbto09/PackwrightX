@@ -1,6 +1,6 @@
 # PackwrightX iOS Phase 1
 
-**Status:** Phase 1 NativeAOT and unsigned app/IPA checks passed, and the user reports a successful physical-device metadata test (33.91 GB PRAGMATA FPKG, `PPSA02530`, format v3, 28 entries). Phase 2 source implementation is prepared but uncompiled and untested. No Apple signing or CI was run.
+**Status:** Phase 1 NativeAOT and unsigned app/IPA checks passed, and the user reports a successful physical-device metadata test (33.91 GB PRAGMATA FPKG, `PPSA02530`, format v3, 28 entries). For ABI 3, the user reports NativeAOT compilation and framework packaging passed at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; SwiftUI compilation then failed on an unsupported accessibility modifier. The modifier is removed in source, awaiting a local rebuild. No signing or CI was run.
 
 **Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
@@ -25,7 +25,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Area | Finding | iOS treatment |
 | --- | --- | --- |
 | Package metadata | `Ps5PkgReader` and `PkgPackage` parse PKG headers, CNT entries, and segments using managed stream and binary-reading code. | The bridge calls `PkgPackage.Open` as-is for CNT-backed packages. Header-only retail FIH fallback remains outstanding. |
-| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The prior ABI 1 `ios-arm64` publish completed without warnings after AOT-safe generic marshalling annotations. The user reports the ABI 1 metadata feature passed on a physical device; current ABI 3 is uncompiled. |
+| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The prior ABI 1 `ios-arm64` publish completed without warnings after AOT-safe generic marshalling annotations. The user reports the ABI 1 metadata feature passed on a physical device; ABI 3 NativeAOT compilation and framework packaging are also user-reported as passed, while SwiftUI integration failed. |
 | Containers and UFS2 | `Packwright.Containers` uses `ZstdSharp.Port`; `Packwright.Core` references it and UFS2. `DriveIO` is explicitly Windows-only and P/Invokes `kernel32.dll` for raw device I/O. | Do not expose raw-device operations in the iOS app. Keep the existing desktop implementation intact. |
 | Core optional libraries | `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp` for image work. Core also contains network and console-transfer services. | The native boundary calls the package parser only. AOT output must confirm unused image/network code and native assets are trimmed cleanly. No remote lookup or transfer is part of the iOS flow. |
 | Intrinsics | CRC-32C checks `Sse42.X64.IsSupported` and has a table-based fallback. | ARM64 should take the managed fallback; confirm through ARM64 publish and a device package parse. |
@@ -60,11 +60,13 @@ Toolchain observed on the Mac mini on 2026-12-30:
 
 The prior ABI 1 NativeAOT-only stage and unsigned SwiftUI/Xcode app build passed. Framework binary SHA-256 is recorded in `TESTING.md`. The prior app Mach-O is arm64 with minimum iOS 17.0; its embedded framework Mach-O is arm64 with minimum iOS 12.2. `nm`/`otool` confirmed Swift references to the ABI 1 exports and embedded `@rpath` dependency. The unsigned IPA has no `_CodeSignature` directory and requires a sideloading tool to re-sign before iOS installation. No signing identity or provisioning profile was configured.
 
-The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming prior resume behavior. No signed archive/export or CI job was run. The user has since reported successful physical-device metadata parsing; ABI 3 has not been built or device-tested. One visible nonfatal Xcode warning remains because AppIntents metadata extraction is skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
+The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming prior resume behavior for the historical ABI 1 build. No signed archive/export or CI job was run. One visible nonfatal Xcode warning remained because AppIntents metadata extraction was skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
 
 ## Phase 2 implementation in source (ABI 3, build/device validation pending)
 
 The ABI 3 bridge exposes PFS file/directory inspection, extraction start/progress/cancel/release, and a terminal wait. It calls the existing `PkgPackage` reader and `ExtractTo`; no second parser or desktop-engine rewrite was added. JSON uses the source-generated `JsonTypeInfo<T>` overload with `Utf8JsonWriter` and a capped 64 MiB buffer. Swift handles response growth, missing terminators, and decode failures with at most four attempts. Progress JSON polling has a five-minute no-change watchdog and 24-hour total limit. On cancellation/error, a native completion signal replaces repeated JSON polling; Files access remains held through native termination.
+
+The user reports that ABI 3 NativeAOT compilation and framework packaging completed at `669dba47e4941b07ee51b52fdb342d10b63499b1`. SwiftUI compilation failed at `ContentView.swift:249:22` with `value of type 'Text' has no member 'accessibilityLiveRegion'`. That modifier was removed. Remaining modifiers were checked against the iOS 17 deployment target: `ContentUnavailableView` is iOS 17, `NavigationStack`/`LabeledContent` are iOS 16, and the other source-reviewed file, text, material, and accessibility modifiers are older. This source review is not a compiler result. Build identifier and full local diagnostics were not supplied.
 
 Extraction sets `includeMetadata: true`, matching the desktop `Ps5PackageExtraction` call, recreates indexed empty directories, writes real metadata entries beneath `sce_sys`, and puts the PFS title root directly inside the content-ID-named output folder. For packages containing the required title files, this matches the RecompileX iOS guide's `eboot.bin` plus `sce_sys` folder convention. No RecompileX functional test has been performed and missing files are not synthesized. Payload transfer uses a 1 MiB buffer; existing metadata-entry reads still materialize one entry in memory.
 
@@ -72,7 +74,7 @@ The final destination must not exist. A per-destination exclusive lock protects 
 
 The app displays every metadata entry, allows file and destination-folder selection through Files, checks PFS plus metadata capacity with a 5%/128 MiB reserve, and exposes progress, smoothed transfer speed, ETA, cancellation and diagnostic-log export. Security scopes and `NSFileCoordinator` remain active while the worker runs. USB-C media is available through Files when iOS exposes it, but external-provider behavior is not device-tested. If an underlying native file operation never returns, terminal waiting can continue so the app does not revoke access early.
 
-PFS index, DTO and decoded UI memory scale with file count; each metadata entry may also be materialized temporarily. JSON response size is capped at 64 MiB, but total process memory is not constant. No paging or performance measurements exist. All current Phase 2 source is uncompiled until the user runs `~/packwrightx-build.sh`.
+PFS index, DTO and decoded UI memory scale with file count; each metadata entry may also be materialized temporarily. JSON response size is capped at 64 MiB, but total process memory is not constant. No paging or performance measurements exist. The ABI 3 NativeAOT/framework stages are user-reported as compiled; the Swift modifier correction is uncompiled until the user reruns `~/packwrightx-build.sh`.
 
 ## Future RecompileX interface
 

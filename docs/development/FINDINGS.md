@@ -45,14 +45,14 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 
 ### Build boundary
 
-- The `ios-arm64` NativeAOT publish and framework packaging have completed. The Release SwiftUI app compiles and links the generated ARM64 dylib and both C ABI functions. Runtime package parsing and device behavior remain unverified.
+- Historical ABI 1 `ios-arm64` NativeAOT publish, framework packaging, SwiftUI link, and unsigned IPA checks completed. Separately, the user reports ABI 3 NativeAOT compilation and framework packaging succeeded at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, but SwiftUI compilation stopped at an unsupported modifier. Runtime extraction and device behavior remain unverified.
 - Apple signing configuration, signed IPA compilation/export, and CI have not been run. The user explicitly deferred signing and the signed IPA workflow.
 
 ## Assumptions and unverified risks
 
-- The prior ABI 1 `Packwright.Pkg` NativeAOT closure and SwiftUI framework link compiled successfully. ABI 3 source and its extraction closure remain uncompiled.
+- The prior ABI 1 `Packwright.Pkg` NativeAOT closure and SwiftUI framework link compiled successfully. ABI 3 NativeAOT compilation and framework packaging are user-reported successes at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; ABI 3 C symbol inspection and app linking are not yet recorded.
 - The user reports an installed app successfully parsed metadata on a physical device. Device/build IDs were not provided. Phase 2 file inspection/extraction has no device evidence yet.
-- Swift source for ABI 3 has not been type-checked. Concurrency warnings/errors and native symbol resolution are unknown until the user's next launcher build.
+- Swift source at commit `669dba47e4941b07ee51b52fdb342d10b63499b1` failed compilation at `ContentView.swift:249:22` because `Text` has no `accessibilityLiveRegion` member. The modifier is removed in the current source, which remains uncompiled. Other compile errors, if any, remain unknown.
 - File import metadata parsing worked on the user's device. Folder writing, long-lived security-scoped access, file-provider coordination and USB-C writes remain untested.
 - PFS index size, app memory, extraction speed, cancellation latency, capacity accuracy and provider-specific behavior have not been measured.
 
@@ -128,12 +128,12 @@ The old path was inside a protected Codex workspace and is consistent with the r
 
 ## Phase 2 source review and user-reported metadata test — 2026-12-30
 
-Initial Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. It has not been built.
+Initial Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. Its ABI 3 hardening was included in the later user-reported build at `669dba47e4941b07ee51b52fdb342d10b63499b1`.
 
 ### User-reported device evidence
 
 - The user reports a physical iPhone opened a 33.91 GB PRAGMATA FPKG, content ID `PPSA02530`, identified format version 3, and returned 28 metadata entries including names, sizes and encryption flags.
-- This is successful Phase 1 metadata evidence only. The device model, iOS version, app build ID/hash and diagnostic export were not included in the report. Do not attach the result to the uncompiled Phase 2 ABI 3 source.
+- This is successful Phase 1 metadata evidence only. The device model, iOS version, app build ID/hash and diagnostic export were not included in the report. It does not validate Phase 2 extraction.
 
 ### Verified source facts (not compiled in this phase)
 
@@ -148,13 +148,13 @@ Initial Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef
 
 ### Unsuccessful approaches / limitations
 
-- No new Phase 2 runtime approach has yet failed because compilation/device work was explicitly deferred to the user. Treat provider support and UI/API behavior as untested, not as successful merely because the source is present.
+- The first user-started Phase 2 build stopped in SwiftUI compilation at `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. The unsupported modifier was removed. NativeAOT compilation and framework packaging had already succeeded according to the user. The source correction has not been rebuilt; provider support and UI/runtime behavior remain untested.
 - An initial inspection implementation would have serialized a full response and checked its size after allocating it. Source review identified that this did not enforce a response-memory ceiling. It was replaced by a capped `IBufferWriter<byte>` that stops JSON serialization at 64 MiB and copies directly from the writer into the caller buffer. The native serializer buffer and C output buffer can each be up to 64 MiB; Swift's response bytes/Data and decoded values add further transient memory. The PFS index/DTO projections also scale with entry count, and no large-index benchmark exists.
 - Apple's directory-picker guidance requires coordinated file operations in addition to security-scoped access. The first Phase 2 draft relied only on the scope and direct paths; this was corrected to coordinate reads and hold a coordinated write over the destination folder during extraction. This is source-reviewed and still needs file-provider/USB-C device validation.
 
 ## Phase 2 extraction hardening — source review, 2026-12-30
 
-The hardening changes are uncompiled and device-untested. No failed compile or runtime result is implied by the following findings.
+The source changes are not device-tested. ABI 3 NativeAOT compilation and framework packaging are user-reported successes at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; SwiftUI compilation failed as recorded below. The correction is source-only and uncompiled.
 
 ### Verified in source
 
@@ -172,8 +172,9 @@ The hardening changes are uncompiled and device-untested. No failed compile or r
 - The first lock draft used `OpenOrCreate` with delete-on-close, which could open and later delete a pre-existing unrelated sibling file. It now uses `CreateNew`; if a stale lock survives a process exit, extraction fails closed rather than replacing it.
 - The first lock draft also assumed the destination parent already existed. `ExtractTo` previously created parent directories through stage creation, so the helper now creates the destination parent before taking the lock to preserve desktop behavior.
 - The first metadata collision set was case-insensitive, which could omit an entry on a case-sensitive volume. It now filters exact duplicate paths and checks `File.Exists` when writing, matching the desktop engine's no-overwrite behavior on the actual volume. This collision behavior has not been device-tested.
+- SwiftUI compatibility review found `ContentUnavailableView` (iOS 17) and APIs such as `NavigationStack` and `LabeledContent` (iOS 16) within the configured iOS 17 deployment floor. File importer/exporter and the remaining accessibility/text/material modifiers are older APIs. No other modifier newer than the deployment target was identified by source review. Removing the unsupported live-region modifier leaves the status as ordinary accessible `Text`; extraction progress retains its accessibility label/value. The compiler has not validated the corrected frontend.
 
 ### Compatibility/validation boundary
 
 - ABI 3 is now declared by the C header and Swift client and exports `pwx_pkg_extract_wait_terminal`. The NativeAOT export, Swift importer, C# task/threading behavior, and concurrency diagnostics have not been compiled or linked.
-- No Phase 2 behavior is build-, device-, USB-C-, or RecompileX-verified. The user's next launcher build is the first validation point. The local launcher and fingerprint scripts were not changed.
+- NativeAOT compilation and framework packaging for ABI 3 are user-reported as completed, but C exports were not independently inspected and SwiftUI integration did not compile. The user's next launcher build is the first validation point for the modifier correction. No Phase 2 behavior is device-, USB-C-, or RecompileX-verified. The local launcher and fingerprint scripts were not changed.

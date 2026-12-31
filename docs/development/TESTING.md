@@ -4,7 +4,7 @@
 
 **User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
 
-**Phase 2 ABI 3 source hardening commit `085a69f5cac8761d1176142b96f0b6ac52a3d67d` is uncompiled and untested.** No compilation, build, CI, storage-provider test, or extraction test was initiated. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to ABI 1 source and are historical; the prior unsigned IPA requires re-signing before iOS installation.
+**Phase 2 ABI 3 build result is partial and user-reported.** At commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, NativeAOT compilation and framework packaging succeeded, then SwiftUI compilation failed on `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. The unsupported modifier was removed in the current source, but the correction has not been compiled. Build identifier and full local log were not supplied. Earlier complete SwiftUI/Xcode and IPA results below refer to ABI 1 and are historical; the prior unsigned IPA requires re-signing before installation.
 
 ## Toolchain — 2026-12-30
 
@@ -21,7 +21,7 @@
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Framework architecture | Passed | `file` and `xcrun lipo -archs` report arm64. |
-| C exports | Passed for prior ABI 1 build | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. ABI 3 exports, including `pwx_pkg_extract_wait_terminal`, are unbuilt/unverified. |
+| C exports | Passed for prior ABI 1 build | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. ABI 3 compilation/package succeeded per user report, but symbol inspection including `pwx_pkg_extract_wait_terminal` is not recorded. |
 | Framework install ID | Passed | `otool -D`: `@rpath/PackwrightXNative.framework/PackwrightXNative`. |
 | Framework dependencies | Passed | Apple system libraries/frameworks only; no CoreCLR/hostfxr. All listed dependencies are present in the iOS 27.3 SDK. |
 | Framework plist | Passed | `plutil -lint`; Info.plist minimum is iOS 17.0. |
@@ -72,22 +72,31 @@ Generated archive: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`.
 
 This report validates the prior metadata feature only. It is not evidence for the current Phase 2 source, PFS extraction, USB-C storage, cancellation, capacity checks, or memory behavior. No package data is stored in this repository.
 
-## Phase 2 source review only — 2026-12-30
+## Phase 2 partial build and source review — 2026-12-30
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| ABI 3 NativeAOT compile | User-reported passed | The user's first Phase 2 local build at commit `669dba47e4941b07ee51b52fdb342d10b63499b1` completed NativeAOT compilation. Exact build ID/log not supplied. |
+| Framework packaging | User-reported passed | Framework packaging completed in that same local build. Architecture, dependencies and exported symbols were not reported. |
+| SwiftUI compile | Failed | `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. |
+| Frontend correction | Source-only | Removed the unsupported modifier; not recompiled. |
+
+Static review of remaining modifiers found no API newer than the iOS 17 deployment target: `ContentUnavailableView` is iOS 17; `NavigationStack` and `LabeledContent` are iOS 16; file import/export and remaining text/accessibility/material modifiers predate iOS 17. This is a source review, not compiler evidence.
 
 - Source inspection confirms `Utf8JsonWriter` uses the generated `JsonTypeInfo<T>` overload over a writer capped at 64 MiB. Swift retries capacity growth, missing terminators, and decode failures at most four times.
 - Source inspection confirms PFS extraction requests metadata, emits empty indexed directories, uses a package-root plus `sce_sys` layout, and validates resolved destinations with `Path.GetRelativePath`.
 - Cancellation/error handling waits on a native terminal signal rather than repeatedly serializing progress. The five-minute no-progress and 24-hour maximum watchdogs are source-only; scopes remain held until worker termination.
-- These are code-review observations, not test results. Static source inspection and `git diff --check` are the only validations planned before push. No compiler, test runner, local launcher, CI, or device work is authorized in this session.
+- These code-review observations do not replace the partial user-reported build result. Static source inspection and `git diff --check` are the only validations performed in this correction session. No compiler, test runner, local launcher, CI, or device work was run here.
 
 ## Phase 2 validation still outstanding
 
-- No NativeAOT build, Swift/Xcode build, IPA packaging, or CI was run after ABI 3 hardening.
+- User reports ABI 3 NativeAOT compilation and framework packaging succeeded, but the SwiftUI app did not compile. No unsigned app/IPA packaging completed for that build and no CI ran.
 - No physical-device PFS inspection or extraction test; no internal-storage or USB-C Files destination test.
 - No measured peak memory, throughput, ETA accuracy, cancellation latency, staging cleanup, file-provider coordination, or storage-capacity behavior.
 - Diagnostic-log export has source implementation only; no Files export/open test.
 - `PkgPackage.ExtractTo` checks cancellation per 1 MiB transfer, reports cleanup failure, and removes only marker-owned stale stages. This is source-reviewed only, not runtime evidence. Metadata entry reads still materialize one entry at a time in memory.
 
-The next validation is the user's own `~/packwrightx-build.sh` run. Record its commit/build identifier, architecture, symbols, framework dependencies, actual Mach-O minimum iOS version, compiler diagnostics, device/iOS versions, and operation results before calling Phase 2 verified.
+The next validation is the user's own `~/packwrightx-build.sh` run. Confirm the corrected frontend compiles and that matching NativeAOT/framework caches resume. Record the build identifier, architecture, symbols, framework dependencies, actual Mach-O minimum iOS version, diagnostics, device/iOS versions, and operation results before calling Phase 2 verified.
 
 ## Historical Phase 1 checks not performed at the time
 

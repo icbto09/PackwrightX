@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Fix iOS 17 SwiftUI accessibility modifier
+
+- **Commit:** pending; the exact correction commit ID will be recorded in the next documentation update.
+- **Base/build reviewed:** `669dba47e4941b07ee51b52fdb342d10b63499b1` (`Record PackwrightX hardening commit [skip ci]`), user-reported local build.
+- **Affected files:** `ios/PackwrightX/ContentView.swift` and all seven `docs/development/` files plus `docs/IOS_PHASE1.md`.
+- **Rationale:** remove the unsupported `Text.accessibilityLiveRegion` modifier found by the first Phase 2 SwiftUI build while keeping the existing readable status text and progress accessibility label/value.
+- **Changes:** removed `.accessibilityLiveRegion(.polite)`. Static review found the remaining SwiftUI APIs align with the iOS 17 deployment target; `ContentUnavailableView` is the newest API in this view and is available at that target. The frontend-only edit does not touch backend sources, build scripts, NativeAOT artifacts, or caches.
+- **Validation:** the user reports that NativeAOT compilation and framework packaging succeeded at `669dba47e4941b07ee51b52fdb342d10b63499b1`, then Swift compilation failed at `ContentView.swift:249:22` with `value of type 'Text' has no member 'accessibilityLiveRegion'`. Build identifier and full local log were not supplied. The modifier removal itself is not compiled. No build, test, or CI was run in this session.
+- **Readiness:** ready for the user's next local incremental build; NativeAOT/framework cache reuse remains to be confirmed by that run.
+
 ## 2026-12-30 — Phase 2 extraction completeness and polling hardening
 
 - **Commit:** `085a69f5cac8761d1176142b96f0b6ac52a3d67d` (`Harden PackwrightX Phase 2 extraction [skip ci]`).

@@ -246,7 +246,6 @@ struct ContentView: View {
             if let extractionStatus {
                 Text(extractionStatus)
                     .font(.caption)
-                    .accessibilityLiveRegion(.polite)
             }
 
             Button("Cancel extraction", role: .destructive) {

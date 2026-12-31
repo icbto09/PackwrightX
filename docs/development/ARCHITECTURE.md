@@ -46,13 +46,13 @@ All metadata entries are displayed; there is no twelve-entry truncation. PFS pat
 - `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; Containers references `ZstdSharp.Port`; UFS2 has Windows-only `kernel32.dll` raw-device calls. These are outside the iOS call path.
 - PFS index structures scale with package metadata. PFS payload extraction uses streams and bounded chunks.
 - Header-only retail FIH fallback is not connected. Real parser/AOT errors must remain visible.
-- The Phase 1 build evidence below is historical ABI 1 evidence. ABI 3 is uncompiled and must be verified by the user's next local build.
+- Phase 1 binary evidence below is historical ABI 1 evidence. The user reports that ABI 3 NativeAOT compilation and framework packaging succeeded in the local build at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`; the following SwiftUI compile failed. Current frontend correction is uncompiled. Export inspection, final app linking, ARM64/dependency/Mach-O checks for ABI 3 remain for the next user build.
 
 ## Build, caches, and artifacts
 
 Run `~/packwrightx-build.sh` on the Mac mini. It fetches/fast-forwards only a clean `ios-development` checkout and reuses `scripts/build-ios-ipa.sh --unsigned-ipa`. NativeAOT/backend, framework, and frontend fingerprints are separated so SwiftUI-only changes do not invalidate NativeAOT. Archives, checksums, provenance, and logs remain local in `~/PackwrightX-Artifacts/{Latest,Previous-Builds,Logs}`. No build script, launcher, cache, signing setup, or artifact path was changed in this hardening work. Do not run the launcher from Codex; it compiles.
 
-Last verified Mac toolchain is from 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. The historical unsigned app was arm64, linked the framework, and had actual app Mach-O minimum iOS 17.0. These properties must be checked again for ABI 3.
+Last verified Mac toolchain is from 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. The historical unsigned app was arm64, linked the framework, and had actual app Mach-O minimum iOS 17.0. The first Phase 2 user build reports NativeAOT and framework packaging success, then a Swift compile failure on `.accessibilityLiveRegion(.polite)`. That modifier was removed; the source correction and current ABI 3 app linking still need validation. No build identifier was provided.
 
 ## Future RecompileX seam
 
