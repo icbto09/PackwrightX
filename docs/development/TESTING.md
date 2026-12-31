@@ -4,7 +4,7 @@
 
 **User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
 
-**Phase 2 ABI 3 build result is partial and user-reported.** At commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, NativeAOT compilation and framework packaging succeeded, then SwiftUI compilation failed on `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. The unsupported modifier was removed in the current source, but the correction has not been compiled. Build identifier and full local log were not supplied. Earlier complete SwiftUI/Xcode and IPA results below refer to ABI 1 and are historical; the prior unsigned IPA requires re-signing before installation.
+**Phase 2 ABI 3 build result is partial and user-reported.** At commit `669dba47e4941b07ee51b52fdb342d10b63499b1`, NativeAOT compilation and framework packaging succeeded, then SwiftUI compilation failed on `ContentView.swift:249:22`: `value of type 'Text' has no member 'accessibilityLiveRegion'`. Correction commit `a9a255efe88a5688e0d2f4a44151d100616c2535` removes the modifier and has not been compiled. Build identifier and full local log were not supplied. Earlier complete SwiftUI/Xcode and IPA results below refer to ABI 1 and are historical; the prior unsigned IPA requires re-signing before installation.
 
 ## Toolchain — 2026-12-30
 

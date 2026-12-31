@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Fix iOS 17 SwiftUI accessibility modifier
 
-- **Commit:** pending; the exact correction commit ID will be recorded in the next documentation update.
+- **Commit:** `a9a255efe88a5688e0d2f4a44151d100616c2535` (`Fix iOS 17 SwiftUI accessibility modifier [skip ci]`).
 - **Base/build reviewed:** `669dba47e4941b07ee51b52fdb342d10b63499b1` (`Record PackwrightX hardening commit [skip ci]`), user-reported local build.
 - **Affected files:** `ios/PackwrightX/ContentView.swift` and all seven `docs/development/` files plus `docs/IOS_PHASE1.md`.
 - **Rationale:** remove the unsupported `Text.accessibilityLiveRegion` modifier found by the first Phase 2 SwiftUI build while keeping the existing readable status text and progress accessibility label/value.

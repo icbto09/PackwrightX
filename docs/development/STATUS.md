@@ -4,7 +4,7 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest committed source:** `669dba47e4941b07ee51b52fdb342d10b63499b1`; backend/frontend correction commit is pending.
+**Latest source commit:** `a9a255efe88a5688e0d2f4a44151d100616c2535` (`Fix iOS 17 SwiftUI accessibility modifier [skip ci]`), based on `669dba47e4941b07ee51b52fdb342d10b63499b1`.
 
 **Readiness:** Ready for the user's next local incremental build. The user reports NativeAOT compilation and framework packaging succeeded at `669dba47e4941b07ee51b52fdb342d10b63499b1`, then SwiftUI compilation failed on an unsupported accessibility modifier. The modifier has been removed in source; this correction is uncompiled. No build or CI was started in this session.
 

@@ -15,7 +15,7 @@ The user explicitly authorized source changes and a `[skip ci]` commit/push, but
 - Previously committed source before this hardening: `92dca0fc412608ff6258010e9270d4e69aa746ef`; docs follow-up `59050b6536d839ce740109510c2069eb96ad723b`.
 - Previous hardening source commit: `085a69f5cac8761d1176142b96f0b6ac52a3d67d`; doc hash follow-up `669dba47e4941b07ee51b52fdb342d10b63499b1`.
 - User-reported build was made at commit `669dba47e4941b07ee51b52fdb342d10b63499b1`: NativeAOT compilation and framework packaging succeeded, then Swift compilation failed on `ContentView.swift:249:22`, `value of type 'Text' has no member 'accessibilityLiveRegion'`.
-- Current correction removes that modifier. It remains uncompiled until the user's next local run. The correction touches `ContentView.swift` and development docs only; no backend/build-script sources changed.
+- Correction commit: `a9a255efe88a5688e0d2f4a44151d100616c2535` (`Fix iOS 17 SwiftUI accessibility modifier [skip ci]`) removes that modifier. It remains uncompiled until the user's next local run. The correction touches `ContentView.swift` and development docs only; no backend/build-script sources changed.
 - Required dev docs: `STATUS.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `FINDINGS.md`, `TESTING.md`, `ROADMAP.md`, and this `HANDOFF.md`. `AGENTS.md` makes these requirements mandatory.
 
 ## Implemented source design (Phase 2 build partially reported)
