@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Record Phase 2 physical-device extraction milestone and plan Phase 3
 
-- **Commit:** to be recorded in the next documentation update; no hash is assigned before commit.
+- **Commit:** `3e98dd3d9b9710cb24fe177b5a83739eba5a3bab` (`Record PackwrightX Phase 2 device extraction [skip ci]`).
 - **Affected files:** all seven `docs/development/` files and `docs/IOS_PHASE1.md`.
 - **Rationale:** preserve the existing Phase 2 implementation as the stable source baseline, record the user's successful extraction report with its evidence limits, and prepare a reviewable RecompileX integration plan without implementation.
 - **Changes:** recorded user-reported extraction of a 33.91 GB PRAGMATA FPKG in 200 seconds, an estimated source-package-equivalent rate of 169.55 MB/s, 17 top-level items in Files, no recorded diagnostic errors, and successful diagnostic-log export. Documented that device/build identifiers, tested source revision, item-level output, and log contents were not supplied. Added a Phase 3 review plan based on a local folder handoff and RecompileX's documented `eboot.bin` plus `sce_sys` input convention; no supported PackwrightX/RecompileX API was found in the reviewed docs.
