@@ -84,7 +84,22 @@ This report validates the prior metadata feature only. It is not evidence for th
 | Diagnostics | Passed per report | No diagnostic errors recorded; diagnostic-log export succeeded. Log contents were not provided or independently inspected. |
 | Build/device identity | Not supplied | Device model, iOS version, app/build ID, and tested source revision are unknown. |
 
-This is user-reported evidence of one successful physical-device extraction and diagnostic export. It does not demonstrate peak memory, memory bounds, cancellation, interrupted-operation recovery, USB-C/external-provider writes, capacity edge cases, or full desktop extraction parity. It also does not establish RecompileX import/conversion compatibility.
+At the time of this Phase 2 report, it did not demonstrate peak memory, memory bounds, cancellation, interrupted-operation recovery, USB-C/external-provider writes, capacity edge cases, full desktop extraction parity, or RecompileX import/conversion compatibility. The later user-reported RecompileX result is recorded in the Phase 3 section below.
+
+## Phase 3 Files-mediated RecompileX integration — user-reported physical iPhone result
+
+| Check | Result | Evidence supplied by user |
+| --- | --- | --- |
+| PackwrightX extraction | Passed | PRAGMATA 33.91 GB FPKG extracted in 200 seconds; `eboot.bin` and `sce_sys` were present. |
+| Files-mediated handoff | Passed | RxProbe accepted the extracted folder. |
+| Compiler cache | Passed per report | 830 verified cache hits and 10 misses. |
+| RecompileX native conversion and IPA packaging | Passed | User reports both completed successfully. |
+| Generated artifacts | Reported | `Game.dylib`: 1,190,029,160 bytes. IPA: 410,643,872 bytes. Artifact hashes and build IDs were not supplied; artifacts are not in this repository. |
+| Replace existing PRAGMATA data | Passed | Existing game data was replaced with PackwrightX's extracted output. |
+| Runtime | Passed for reported milestone | Startup logos, main menu, and in-game rendering were reproduced. This is not a claim of broad gameplay compatibility. |
+| Device/build identity | Not supplied | Physical iPhone model, iOS version, PackwrightX source/app build, RxProbe/RecompileX versions, and exact build identifiers are unknown. |
+
+This establishes a successful user-reported Files-mediated Phase 3 path for PRAGMATA. It does not establish desktop item-for-item extraction parity, peak memory, cancellation/recovery, external USB-C storage, or offline isolation. Airplane Mode was not reported as tested. Do not store the IPA, `Game.dylib`, package, extracted files, or user data in Git.
 
 ## Phase 2 partial build and source review — 2026-12-30
 
@@ -105,12 +120,13 @@ Static review of remaining modifiers found no API newer than the iOS 17 deployme
 ## Phase 2 validation still outstanding
 
 - The earlier ABI 3 build at `669dba47e4941b07ee51b52fdb342d10b63499b1` failed in SwiftUI as recorded above. A later user-reported device extraction indicates a working app was used, but its build ID/revision and ABI 3 symbol/framework evidence are unavailable.
-- The reported destination is Files, but whether it was internal storage or USB-C/external storage is unknown. Item-for-item desktop extraction parity and RecompileX import/conversion have not been checked.
+- The reported destination is Files, but whether it was internal storage or USB-C/external storage is unknown. RxProbe acceptance and conversion are now reported successful; item-for-item desktop extraction parity remains unchecked.
 - No measured peak memory, cancellation latency, interrupted-stage cleanup/recovery, ETA accuracy, external-provider coordination, or low/unknown-capacity behavior.
 - Diagnostic export succeeded per user report, but the exported log was not inspected for path/privacy content in this session.
+- Offline isolation was not reported or verified. The Files-mediated flow does not establish that the whole workflow succeeds in Airplane Mode.
 - `PkgPackage.ExtractTo` checks cancellation per 1 MiB transfer, reports cleanup failure, and removes only marker-owned stale stages. This is source-reviewed only, not runtime evidence. Metadata entry reads still materialize one entry at a time in memory.
 
-The Phase 2 source baseline is preserved. Before further build work, review the Phase 3 plan as requested. For any later build/device session, record the exact source commit, artifact/build identifier, device/iOS version, architecture, symbols, framework dependencies, actual Mach-O minimum, diagnostics, memory and operation results.
+The Phase 2 source baseline and user-reported local Phase 3 IPA are preserved. No Phase 3 plan review or additional build is needed for the reported successful path. For any later authorized build/device session, record exact source commit, artifact/build identifier, device/iOS version, architecture, symbols, framework dependencies, actual Mach-O minimum, diagnostics, memory and operation results.
 
 ## Historical Phase 1 checks not performed at the time
 
@@ -118,7 +134,7 @@ The Phase 2 source baseline is preserved. Before further build work, review the 
 - No automated regression suite or memory measurement. A later user-reported Phase 2 extraction is recorded above; it does not supply memory, cancellation, external-storage, or parity measurements.
 - No user package or game file was used or added to Git.
 
-The prior app and framework compile/link and archive checks passed. The user-reported Phase 1 metadata test and one Phase 2 extraction are successful. Phase 2 remains incomplete pending the build identity and the outstanding memory, cancellation/recovery, external-storage, capacity, parity, and diagnostic-content checks above.
+The prior app/framework compile and archive checks passed. The user reports successful Phase 1 metadata parsing and a Phase 2/3 extraction-to-RecompileX runtime path. Exact build identities remain unavailable. Extraction parity, memory, cancellation/recovery, external storage, capacity, diagnostic-content, and offline-isolation checks remain open.
 
 ## Local launcher — 2026-12-30
 

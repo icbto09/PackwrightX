@@ -36,19 +36,18 @@
 1. Identify the tested app/build/source revision if available; retain the current Phase 2 source baseline unchanged until a reviewed change is requested.
 2. Measure peak memory and test cancellation during a large file, native terminal wait, cleanup, and recovery after interruption.
 3. Test internal and USB-C/external Files destinations, low/unknown capacity, write failure, and existing output-folder behavior.
-4. Compare all extracted files and directories with desktop-engine output, including metadata, empty directories, and required title files; inspect the exported diagnostic log for privacy.
+4. Compare all extracted files and directories with desktop-engine output, including metadata, empty directories, and required title files. RxProbe acceptance of this PRAGMATA folder is user-reported, but does not establish item-for-item parity across packages; inspect the exported diagnostic log for privacy.
 5. Record exact build/device IDs, diagnostics, memory measurements, failures, and regressions in `TESTING.md` and related docs.
 
 Phase 2 has a successful user-reported physical-device extraction, but it is **not fully validated**. The tested binary identity is unknown; memory, cancellation/recovery, external storage, exact parity, and log-content inspection remain open. A native I/O call that never returns can keep the post-cancellation terminal wait active so document access is not released early.
 
-## Phase 3 — RecompileX integration (planning only; review gate)
+## Phase 3 — RecompileX integration
 
-- **Current state:** documentation plan only. Do not implement, add dependencies, or start a build until the plan is reviewed.
-- Use RecompileX's documented local input convention (`eboot.bin` plus `sce_sys`) as a candidate handoff contract, then verify actual extracted contents and import behavior on device.
-- First define a versioned readiness/handoff contract: required files/layout, compatibility metadata, stable error categories, and ownership of extracted data. Decide whether a small manifest adds value or whether the folder convention alone is sufficient.
-- Treat Files-mediated handoff as the initial option. RecompileX docs reviewed do not define a PackwrightX API or direct app interface; do not assume shared containers, a URL scheme, extension, direct launch, or network service.
-- Keep package parsing/extraction in PackwrightX and conversion/player behavior in RecompileX behind a separate adapter/capability seam.
-- Completion criteria: user-approved contract and mechanism; local/offline operation; physical-device handoff of a user-owned extracted folder; RecompileX recognizes and accepts it; privacy-safe diagnostics and failure reporting; documented compatibility/version behavior.
+- **Complete for the reported PRAGMATA path:** the user reports PackwrightX extracted the package on a physical iPhone, RxProbe accepted `eboot.bin` and `sce_sys`, RecompileX completed native conversion and IPA packaging, the output replaced existing PRAGMATA game data, and startup logos, main menu, and in-game rendering were reproduced.
+- Reported compiler-cache result: 830 verified hits and 10 misses. Reported outputs: `Game.dylib` 1,190,029,160 bytes; IPA 410,643,872 bytes. Exact artifact hashes, device/OS, and tested source/build identifiers were not supplied.
+- The verified handoff is Files-mediated. No direct PackwrightX/RecompileX API, shared container, dependency, launch hook, or integration code was added.
+- This milestone does not verify broad package compatibility, extraction parity, memory bounds, cancellation/recovery, external USB-C storage, or offline isolation. Airplane Mode behavior was not reported.
+- Preserve the existing source and local IPA baseline; do not add integration code or initiate another build without a separate need and authorization.
 
 ## Phase 4 — release readiness
 

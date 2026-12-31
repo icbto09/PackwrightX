@@ -2,6 +2,15 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Record successful Files-mediated RecompileX integration
+
+- **Commit:** to be recorded in the next documentation update; no hash is assigned before commit.
+- **Affected files:** all seven `docs/development/` files and `docs/IOS_PHASE1.md`.
+- **Rationale:** record the user's physical-iPhone end-to-end milestone, preserve the current source and local artifact baseline, and keep the remaining extraction/storage/memory/offline checks distinct.
+- **Changes:** recorded successful extraction of the 33.91 GB PRAGMATA FPKG in 200 seconds, `eboot.bin` and `sce_sys` acceptance by RxProbe, 830 verified compiler-cache hits and 10 misses, successful native conversion and IPA packaging, `Game.dylib` size 1,190,029,160 bytes, IPA size 410,643,872 bytes, replacement of existing PRAGMATA game data, and reproduction of startup logos, main menu, and in-game rendering. Classified this as a successful Files-mediated Phase 3 workflow; no integration code, API, dependency, or build was added by this documentation change. Device/app/build/source identifiers and artifact hashes were not supplied; package and IPA remain outside Git.
+- **Validation:** user-reported physical-device results recorded as supplied; documentation consistency and `git diff --check` only. No build, CI, signing, or artifact inspection was performed in this session.
+- **Readiness:** preserve the existing source and reported IPA baseline. Do not initiate further builds. Extraction parity, memory, cancellation/recovery, external USB-C storage, and offline-isolation tests remain outstanding.
+
 ## 2026-12-30 — Record Phase 2 physical-device extraction milestone and plan Phase 3
 
 - **Commit:** `3e98dd3d9b9710cb24fe177b5a83739eba5a3bab` (`Record PackwrightX Phase 2 device extraction [skip ci]`).
