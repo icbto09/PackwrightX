@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Phase 2 extraction completeness and polling hardening
 
-- **Commit:** pending; the exact source commit ID will be recorded in the next documentation update.
+- **Commit:** `085a69f5cac8761d1176142b96f0b6ac52a3d67d` (`Harden PackwrightX Phase 2 extraction [skip ci]`).
 - **Base:** `5f79f3de31c7fe7018c318222722f2cc64df47ea` (`ios-development` before this work session).
 - **Affected files:** `src/Packwright.Pkg/Reader/PkgPackage.cs`, `native/PackwrightX.NativeAOT/Exports.cs`, `ios/NativeABI/PackwrightXNative.h`, `ios/PackwrightX/BackendClient.swift`, `ios/PackwrightX/ContentView.swift`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
 - **Rationale:** make extraction match desktop output and preserve Files access through actual worker termination; close response-growth, polling and path-containment edge cases before the user's next local build.

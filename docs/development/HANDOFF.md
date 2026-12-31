@@ -14,7 +14,8 @@ The user explicitly authorized source changes and a `[skip ci]` commit/push, but
 - Baseline: `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 - Previously committed source before this hardening: `92dca0fc412608ff6258010e9270d4e69aa746ef`; docs follow-up `59050b6536d839ce740109510c2069eb96ad723b`.
 - Last repository HEAD at start of this work session: `5f79f3de31c7fe7018c318222722f2cc64df47ea`.
-- This work changes `PkgPackage.cs`, NativeAOT `Exports.cs`, the C header, Swift `BackendClient.swift` and `ContentView.swift`, plus docs. Record the exact resulting commit after it is created and pushed.
+- Current hardening source commit: `085a69f5cac8761d1176142b96f0b6ac52a3d67d` (`Harden PackwrightX Phase 2 extraction [skip ci]`).
+- This work changes `PkgPackage.cs`, NativeAOT `Exports.cs`, the C header, Swift `BackendClient.swift` and `ContentView.swift`, plus docs.
 - Required dev docs: `STATUS.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `FINDINGS.md`, `TESTING.md`, `ROADMAP.md`, and this `HANDOFF.md`. `AGENTS.md` makes these requirements mandatory.
 
 ## Implemented source design (not compiled)

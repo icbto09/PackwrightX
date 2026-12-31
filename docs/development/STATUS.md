@@ -4,7 +4,7 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest committed source:** `92dca0fc412608ff6258010e9270d4e69aa746ef`. Current extraction hardening changes are in the working tree pending commit and push.
+**Latest source commit:** `085a69f5cac8761d1176142b96f0b6ac52a3d67d` (`Harden PackwrightX Phase 2 extraction [skip ci]`), based on `5f79f3de31c7fe7018c318222722f2cc64df47ea`. The changelog records the exact source commit.
 
 **Readiness:** Ready for the user's next local build after the source and docs commit. Current changes have not been compiled, built, or device-tested. No build or CI was started. Phase 2 now targets ABI 3, bounded/retried JSON reads, native terminal waiting, desktop-equivalent metadata and empty-directory extraction, and stricter destination containment.
 
