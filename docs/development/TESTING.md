@@ -4,7 +4,7 @@
 
 **User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
 
-**Phase 2 source `92dca0fc412608ff6258010e9270d4e69aa746ef` is uncompiled and untested.** ABI 2 adds PFS inspection and extraction operations, but no compilation, build, CI, storage-provider test, or extraction test was initiated in this session. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to the prior ABI 1 source. The prior unsigned IPA requires re-signing before iOS installation.
+**Phase 2 ABI 3 source hardening is uncompiled and untested.** The current working changes follow source commit `92dca0fc412608ff6258010e9270d4e69aa746ef`. No compilation, build, CI, storage-provider test, or extraction test was initiated. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to ABI 1 source and are historical; the prior unsigned IPA requires re-signing before iOS installation.
 
 ## Toolchain — 2026-12-30
 
@@ -21,7 +21,7 @@
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Framework architecture | Passed | `file` and `xcrun lipo -archs` report arm64. |
-| C exports | Passed for prior ABI 1 build | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. ABI 2 exports are unbuilt/unverified. |
+| C exports | Passed for prior ABI 1 build | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. ABI 3 exports, including `pwx_pkg_extract_wait_terminal`, are unbuilt/unverified. |
 | Framework install ID | Passed | `otool -D`: `@rpath/PackwrightXNative.framework/PackwrightXNative`. |
 | Framework dependencies | Passed | Apple system libraries/frameworks only; no CoreCLR/hostfxr. All listed dependencies are present in the iOS 27.3 SDK. |
 | Framework plist | Passed | `plutil -lint`; Info.plist minimum is iOS 17.0. |
@@ -72,13 +72,20 @@ Generated archive: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`.
 
 This report validates the prior metadata feature only. It is not evidence for the current Phase 2 source, PFS extraction, USB-C storage, cancellation, capacity checks, or memory behavior. No package data is stored in this repository.
 
+## Phase 2 source review only — 2026-12-30
+
+- Source inspection confirms `Utf8JsonWriter` uses the generated `JsonTypeInfo<T>` overload over a writer capped at 64 MiB. Swift retries capacity growth, missing terminators, and decode failures at most four times.
+- Source inspection confirms PFS extraction requests metadata, emits empty indexed directories, uses a package-root plus `sce_sys` layout, and validates resolved destinations with `Path.GetRelativePath`.
+- Cancellation/error handling waits on a native terminal signal rather than repeatedly serializing progress. The five-minute no-progress and 24-hour maximum watchdogs are source-only; scopes remain held until worker termination.
+- These are code-review observations, not test results. Static source inspection and `git diff --check` are the only validations planned before push. No compiler, test runner, local launcher, CI, or device work is authorized in this session.
+
 ## Phase 2 validation still outstanding
 
-- No NativeAOT build, Swift/Xcode build, IPA packaging, or CI was run after adding ABI 2.
+- No NativeAOT build, Swift/Xcode build, IPA packaging, or CI was run after ABI 3 hardening.
 - No physical-device PFS inspection or extraction test; no internal-storage or USB-C Files destination test.
 - No measured peak memory, throughput, ETA accuracy, cancellation latency, staging cleanup, file-provider coordination, or storage-capacity behavior.
 - Diagnostic-log export has source implementation only; no Files export/open test.
-- `PkgPackage.ExtractTo` now checks cancellation per 1 MiB transfer and reports cleanup failure. This is source-reviewed only, not runtime evidence.
+- `PkgPackage.ExtractTo` checks cancellation per 1 MiB transfer, reports cleanup failure, and removes only marker-owned stale stages. This is source-reviewed only, not runtime evidence. Metadata entry reads still materialize one entry at a time in memory.
 
 The next validation is the user's own `~/packwrightx-build.sh` run. Record its commit/build identifier, architecture, symbols, framework dependencies, actual Mach-O minimum iOS version, compiler diagnostics, device/iOS versions, and operation results before calling Phase 2 verified.
 

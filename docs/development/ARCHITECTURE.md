@@ -3,57 +3,61 @@
 ## Current implementation
 
 ```text
-SwiftUI file/folder importers (Files provider URLs)
-  └─ security-scoped access held for each operation
-       └─ Swift BackendClient (fixed-width C ABI values and UTF-8 JSON)
+SwiftUI Files importers (package and destination folder)
+  └─ security-scoped access plus NSFileCoordinator
+       └─ Swift BackendClient (fixed-width C ABI and UTF-8 JSON)
             └─ PackwrightXNative.framework (.NET 10 NativeAOT, ARM64)
                  └─ Packwright.Pkg.Reader.PkgPackage
-                      ├─ metadata and PFS index inspection
-                      └─ streaming ExtractTo with progress and cancellation
+                      ├─ CNT metadata and PFS index
+                      └─ ExtractTo (streaming payload, metadata, progress, cancellation)
 ```
 
-The native app remains SwiftUI; the desktop Avalonia target and C# processing engines remain intact. The NativeAOT project directly references `src/Packwright.Pkg` and does not add Core, Containers, UFS2, or desktop UI dependencies. The package source is the only extraction engine. Processing, diagnostic logs, and output remain local.
+The native UI is SwiftUI. The desktop Avalonia app and existing C# processing engines remain in place. The NativeAOT project directly references `src/Packwright.Pkg`; it does not add Core, Containers, UFS2, or desktop UI dependencies. Processing, output, and diagnostics are local. No networking or JIT/CoreCLR runtime is introduced.
 
-## C ABI version 2
+## C ABI version 3
 
-`ios/NativeABI/PackwrightXNative.h` is the contract source. ABI 2 keeps the version and metadata functions, adds PFS file/directory inspection, and adds opaque extraction operation start/progress/cancel/release functions. Paths are NUL-terminated UTF-8; response buffers are caller-owned and report required capacity. JSON serialization is source-generated and capped at 64 MiB before serialization growth can exceed the cap. No managed object, Swift struct layout, or managed allocator pointer crosses the boundary.
+`ios/NativeABI/PackwrightXNative.h` is the contract source. ABI 3 retains metadata inspection and adds PFS inspection, extraction start/progress/cancel/release, and a bounded native wait for terminal state. All paths are NUL-terminated UTF-8. Swift owns output buffers and passes fixed-width values; no managed object, Swift struct layout, or managed allocation crosses the interface.
 
-The extraction API returns an opaque `uint64` operation ID. Native code runs the existing synchronous engine on a worker task. Swift polls a compact progress response every 250 ms; it does not receive callbacks from a managed worker thread. The operation reports state, completed/total bytes, current package-relative item, and (on error) a UI-facing message/type. Swift releases only terminal operations. Cancellation is cooperative and checked between 1 MiB reads and before writes. Exceptions are returned to the UI; persistent logging records operation names and error types only.
+JSON uses the source-generated `JsonTypeInfo<T>` overload with `Utf8JsonWriter` over a capped `IBufferWriter<byte>`. Native serialization stops at 64 MiB. The two-call capacity contract reserializes a response; Swift retries sizing and decoding at most four times when the response grew, lacked a terminator, or failed decoding. A response beyond the cap is an explicit error. The cap limits the native response but not total process memory: parser indexes, DTOs, Swift `Data`, and decoded arrays add memory.
 
-`PkgPackage.ExtractTo` streams into a unique sibling staging folder and only moves it into the final destination after all files pass length checks. On failure/cancel it removes staging; if removal fails, it surfaces an aggregate error instead of silently hiding the cleanup failure. The output folder must not already exist. Metadata entry extraction remains the engine's existing optional `includeMetadata` feature; this UI currently extracts the indexed PFS files.
+The native extraction operation runs the existing synchronous package engine on a worker task. Swift reads progress every 250 ms and shows state, bytes, current package-relative item, smoothed speed, and ETA. Polling is guarded by a five-minute no-observable-progress limit and a 24-hour total limit. On a watchdog or polling error, Swift requests cancellation and waits through `pwx_pkg_extract_wait_terminal`; that native wait blocks for at most 30 seconds per call and does not serialize progress JSON. The destination-folder coordination and source/destination security scopes stay active until the native operation terminates. If underlying I/O cannot return, the terminal wait can remain active; releasing the scopes earlier could revoke access while C# is still using the URLs. This liveness edge needs device testing.
+
+## Extraction completeness and filesystem safety
+
+The app calls `PkgPackage.ExtractTo(..., includeMetadata: true)`, the same optional metadata mode used by desktop `Ps5PackageExtraction`. The C# engine writes the indexed PFS files and all indexed PFS directories, including empty directories, then writes non-container metadata entries under `sce_sys/` using the existing entry-name mapping and default passcode behavior. It creates `sce_sys` in metadata mode. The resulting package-named folder has the title content at its root: for a package that contains them, `eboot.bin` is at the root and metadata is under `sce_sys`, without an extra app wrapper directory. This matches the folder shape described by RecompileX's [iOS play guide](https://github.com/icbto09/RecompileX/blob/main/docs/user/IOS-PLAY.md). Extraction does not synthesize missing title files or claim the result has been validated by RecompileX.
+
+The final destination must not exist. A per-destination `CreateNew`/delete-on-close lock prevents competing operations without opening or deleting a pre-existing lock file; a stale lock that survives process exit fails closed. Each extraction uses a sibling staging folder named with a GUID and a marker containing the same GUID. On a later extraction to the same destination, recovery deletes only a non-symlink sibling directory whose name is an exact staging prefix plus GUID and whose regular marker matches; unmarked folders are left for manual inspection. Exceptions and cancellation remove the current stage, and a cleanup failure is surfaced alongside the original error. A process crash can leave an unmarked orphan in the very small interval before marker creation or after marker removal before publish; recovery intentionally does not guess ownership of unmarked data.
+
+Every PFS file, PFS directory, and metadata target passes through `Path.GetFullPath` and `Path.GetRelativePath` containment checks before creation. This respects the host filesystem's path comparison behavior and rejects traversal outside the stage. The stage is created new and populated only with regular files/directories, so archive-provided symlinks are not followed. Payload reads use a 1 MiB transfer array, with cancellation checks around each read/write cycle. Metadata entries still use the existing `ReadEntry` byte-array API one entry at a time; this can temporarily allocate an individual metadata entry and is not a whole-process constant-memory guarantee.
 
 ## iOS document storage and capacity
 
-SwiftUI uses the system importer for a package file and a folder. The destination may be chosen from Files, including an attached USB-C volume when iOS exposes it as a Files location. Swift holds security-scoped access for the source and selected folder through each operation and uses `NSFileCoordinator` for package reads and a destination-folder write held for the complete extraction. The coordinated URLs are passed to NativeAOT. A package-named child directory is created and existing destinations are rejected.
+The system file importer selects a package and a destination folder exposed by Files, including an attached USB-C volume when iOS makes it available. The app holds security-scoped access for both URLs through the full native operation. `NSFileCoordinator` wraps package reads and holds a coordinated destination-folder write until the native worker is terminal. Apple documents security-scoped access and coordinated operations for picked directories in its [directory-access guidance](https://developer.apple.com/documentation/uikit/providing-access-to-directories). Cloud providers may perform their own network activity; PackwrightX itself has no network requirement.
 
-Apple's [directory-access guidance](https://developer.apple.com/documentation/uikit/providing-access-to-directories) specifies security-scoped access and coordinated file operations for locations chosen through the document picker. The application has no explicit network calls; a third-party/cloud Files provider may have its own network behavior, so offline tests should use on-device or USB storage.
-
-Before extraction, the app checks `volumeAvailableCapacityForImportantUsage` and falls back to `volumeAvailableCapacity`. It requires indexed file bytes plus `max(5%, 128 MiB)` reserve and fails closed if capacity is unavailable. The preflight is advisory: available space can change and provider behavior can differ during extraction. Files-provider and USB-C behavior is implemented through these system APIs but remains unverified on physical storage.
-
-The file payload path is streaming: the existing C# engine uses a 1 MiB transfer array and buffered streams instead of loading a game image into Swift or making a complete payload copy. This does not make total process memory constant: the PFS parser holds an inode/file/directory index, the bridge projects DTOs, and Swift decodes all entries. JSON is capped at 64 MiB and copies directly from the capped writer into the caller buffer; indexes over that response limit return an explicit error. Swift also holds the C output bytes and decoded values, so peak memory can exceed the 64 MiB response limit. Large-index memory is an outstanding measurement/design item.
+Capacity preflight includes PFS and exported metadata sizes plus `max(5%, 128 MiB)` reserve. It uses `volumeAvailableCapacityForImportantUsage` and falls back to `volumeAvailableCapacity`; unavailable capacity fails closed. Capacity can change after preflight, so the check is advisory. External provider and USB-C behavior are not yet device-verified.
 
 ## UI, diagnostics, and accessibility
 
-All package metadata entries are shown; no `prefix(12)` cap remains. PFS files and directories are shown in a `List`. Extraction progress reports bytes, smoothed transfer speed, estimated remaining time, and the current package-relative item, with progress accessibility label/value and an explicit cancel action. Diagnostics can be exported through `fileExporter` to a user-selected Files destination. Logs exclude selected URLs/paths, package content, and exception messages; error details can be visible in the UI.
+All metadata entries are displayed; there is no twelve-entry truncation. PFS paths appear in a lazy `List`. Extraction exposes progress, speed, ETA, current path, and cancellation with accessibility labels/value and live status. Diagnostic export uses the persistent path-free logger and the system file exporter. Persisted logs contain stable operation labels and error types only; selected URLs/paths, package contents, and localized exception messages are excluded. Detailed error text may appear in the UI.
 
 ## Dependencies and compatibility boundaries
 
-- `Packwright.Pkg` is the direct native project reference. Existing AOT-safe JSON source generation remains in use.
-- `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; Containers references `ZstdSharp.Port`; UFS2 has Windows-only raw-device `kernel32.dll` imports. These are not called by this iOS path.
-- `PkgPackage.Files` and `.Directories` use the existing inner PFS reader. That reader builds index structures proportional to package metadata; extracting file contents then uses the existing stream API.
-- Retail header-only FIH fallback is still not connected to the native bridge. Unsupported package forms must report real backend errors.
-- NativeAOT must remain the only managed deployment mode. No JIT/CoreCLR host or network requirement is added.
+- `Packwright.Pkg` is the direct native project reference. Existing NativeAOT source-generated JSON stays in use.
+- `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; Containers references `ZstdSharp.Port`; UFS2 has Windows-only `kernel32.dll` raw-device calls. These are outside the iOS call path.
+- PFS index structures scale with package metadata. PFS payload extraction uses streams and bounded chunks.
+- Header-only retail FIH fallback is not connected. Real parser/AOT errors must remain visible.
+- The Phase 1 build evidence below is historical ABI 1 evidence. ABI 3 is uncompiled and must be verified by the user's next local build.
 
-## Build and local artifacts
+## Build, caches, and artifacts
 
-Use `~/packwrightx-build.sh` on the Mac mini. It updates only a clean `ios-development` checkout, invokes `scripts/build-ios-ipa.sh --unsigned-ipa`, and preserves resumable stages. `BACKEND_FINGERPRINT` covers NativeAOT and the complete referenced Pkg source/configuration closure; `FRAMEWORK_FINGERPRINT` adds `ios/NativeABI`; `FRONTEND_FINGERPRINT` adds SwiftUI/Xcode/export/license inputs. A SwiftUI-only edit should not invalidate NativeAOT. Local IPA, checksums, provenance, and logs stay under `~/PackwrightX-Artifacts/`; the new Phase 2 source has not yet been built to confirm this cache behavior. Do not run the launcher during static work because its normal path compiles.
+Run `~/packwrightx-build.sh` on the Mac mini. It fetches/fast-forwards only a clean `ios-development` checkout and reuses `scripts/build-ios-ipa.sh --unsigned-ipa`. NativeAOT/backend, framework, and frontend fingerprints are separated so SwiftUI-only changes do not invalidate NativeAOT. Archives, checksums, provenance, and logs remain local in `~/PackwrightX-Artifacts/{Latest,Previous-Builds,Logs}`. No build script, launcher, cache, signing setup, or artifact path was changed in this hardening work. Do not run the launcher from Codex; it compiles.
 
-The Mac mini toolchain last verified 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. The prior unsigned IPA was arm64, linked the framework, and had actual app Mach-O minimum iOS 17.0. Phase 2 changes require a new user-started local build before those facts can be claimed for ABI 2.
+Last verified Mac toolchain is from 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. The historical unsigned app was arm64, linked the framework, and had actual app Mach-O minimum iOS 17.0. These properties must be checked again for ABI 3.
 
 ## Future RecompileX seam
 
-Keep a separate backend adapter/capability contract for RecompileX. The UI should depend on stable package-operation concepts and report engine capabilities, not depend on either engine's internals. Preserve offline operation and keep optional adapters from forcing network calls. No RecompileX code or dependency is present yet.
+Keep RecompileX behind a separate backend adapter and capability contract. SwiftUI should depend on stable package operations and reported capabilities rather than either engine's internals. Preserve offline operation and do not add a network dependency. The extracted output folder shape is compatible with the documented RecompileX input convention when the package supplies its required title files; integration and gameplay remain unimplemented.
 
 ## Licensing
 
-GPL-3.0 and upstream/third-party attribution remain in force. Keep license notices with the app and review User Product/install-information requirements before distribution. Never commit package files, credentials, signing material, or sensitive diagnostics.
+GPL-3.0 and upstream/third-party attribution remain in force. Keep license notices with the app and review distribution/install-information obligations before distribution. Never commit packages, credentials, signing material, user data, or sensitive diagnostics.

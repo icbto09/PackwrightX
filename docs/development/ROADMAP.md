@@ -18,25 +18,27 @@
 
 ## Phase 2 — PFS inspection and extraction
 
-### Source implementation prepared
+### Source implementation prepared (ABI 3, uncompiled)
 
-- Version the C ABI to 2; expose full PFS index inspection plus opaque start/progress/cancel/release extraction operations.
+- Expose full PFS inspection, opaque extraction lifecycle calls, bounded JSON serialization, and a native terminal wait through ABI 3.
 - Reuse `PkgPackage.Files`, `.Directories`, `OpenFile`, and `ExtractTo`; do not add a second parser/extractor.
-- Use 1 MiB streamed payload transfer, cancellation checks during long-file reads, staging then atomic directory publication, and surfaced cleanup errors.
+- Include the desktop engine's metadata mode and all empty PFS directories. Publish a root-level title folder with metadata under `sce_sys`.
+- Use 1 MiB streamed payload transfer, cancellation checks during long-file reads, per-destination locking, staging, canonical path containment, and surfaced cleanup errors.
+- Bound progress polling with a no-progress and total-duration watchdog. Keep security-scoped URLs and coordinated folder access until the worker reports terminal.
 - Provide Files file/folder selection, a package-named output folder, capacity preflight with a 5% or 128 MiB reserve, progress, smoothed speed, ETA, cancellation, and diagnostic log export.
-- Display all package metadata entries and all indexed PFS files/directories. Cap JSON serialization at 64 MiB; document that index and decoded entry memory scales with file count.
+- Display all package metadata entries and all indexed PFS files/directories. Cap JSON serialization at 64 MiB and retry transient capacity/decode failures a finite number of times; document index and decoded entry memory scaling.
 - Keep the local launcher and build fingerprints unchanged; no source package or output artifacts enter Git.
 
 ### Remaining implementation validation / completion criteria
 
-1. User runs `~/packwrightx-build.sh`; resolve visible AOT/Swift/concurrency errors without suppression and verify ABI 2 symbols, ARM64, framework dependencies, and actual app Mach-O minimum.
+1. User runs `~/packwrightx-build.sh`; resolve visible AOT/Swift/concurrency errors without suppression and verify ABI 3 symbols, ARM64, framework dependencies, and actual app Mach-O minimum.
 2. Test import and PFS inspection on device, including a package with a large file index; measure memory and ensure the response limit is clear and actionable.
 3. Extract to internal Files and an attached USB-C Files destination; verify content and folder publication, throughput, progress/ETA and provider capacity behavior.
-4. Cancel during a large file and confirm bounded response time and removal of staging. Exercise insufficient space, unknown provider capacity, write failure, preexisting output folder and cleanup failure where practical.
+4. Cancel during a large file and confirm terminal wait, retention of security scopes through worker termination, and removal of staging. Exercise insufficient space, unknown provider capacity, write failure, preexisting output folder and cleanup failure where practical.
 5. Export diagnostics through Files and inspect that no local path, package content or exception text is present.
 6. Record exact build/device IDs, diagnostic evidence, memory measurements, failures and regressions in `TESTING.md` and related docs.
 
-The phase is **not build-ready as a verified binary**. It is ready for the user's next local build. External storage, runtime extraction, cancellation, cleanup and memory remain unverified.
+The phase is **not build-ready as a verified binary**. It is source-ready for the user's next local build after the current source/documentation commit. External storage, runtime extraction, cancellation, cleanup/recovery and memory remain unverified. A native I/O call that never returns can keep the post-cancellation terminal wait active so document access is not released early.
 
 ## Phase 3 — RecompileX adapter
 

@@ -27,7 +27,7 @@ public static unsafe class Exports
     private static long _nextExtractionId;
 
     [UnmanagedCallersOnly(EntryPoint = "pwx_abi_version", CallConvs = new[] { typeof(CallConvCdecl) })]
-    public static int AbiVersion() => 2;
+    public static int AbiVersion() => 3;
 
     /// <summary>
     /// Reads package metadata with Packwright's existing PS5 package parser and writes a UTF-8 JSON envelope.
@@ -84,12 +84,10 @@ public static unsafe class Exports
 
             using PkgPackage package = PkgPackage.Open(path);
             IReadOnlyList<PkgFile> files = package.Files;
-            long totalBytes = 0;
             var projectedFiles = new PackageFileMetadata[files.Count];
             for (int index = 0; index < files.Count; index++)
             {
                 PkgFile file = files[index];
-                totalBytes = checked(totalBytes + file.Size);
                 projectedFiles[index] = new PackageFileMetadata { Path = file.Path, Size = file.Size };
             }
 
@@ -97,7 +95,7 @@ public static unsafe class Exports
             {
                 Files = projectedFiles,
                 Directories = package.Directories.ToArray(),
-                TotalBytes = totalBytes
+                TotalBytes = package.GetExtractionSize(includeMetadata: true)
             };
             var response = new PackageFilesystemResponse { Ok = true, Filesystem = filesystem };
             return WriteJson(response, NativeJsonContext.Default.PackageFilesystemResponse,
@@ -197,6 +195,17 @@ public static unsafe class Exports
         return StatusOk;
     }
 
+    /// <summary>Waits for a terminal extraction state without allocating or serializing progress JSON.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "pwx_pkg_extract_wait_terminal", CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static int WaitForExtractionTerminal(ulong operationId, int timeoutMilliseconds)
+    {
+        if (operationId == 0 || timeoutMilliseconds < 0 || timeoutMilliseconds > 30_000)
+            return StatusInvalidArgument;
+        if (!Extractions.TryGetValue(operationId, out ExtractionOperation? operation))
+            return StatusOperationNotFound;
+        return operation.WaitForTerminal(timeoutMilliseconds) ? StatusOk : StatusOperationRunning;
+    }
+
     /// <summary>Releases a terminal extraction operation. Running operations cannot be released.</summary>
     [UnmanagedCallersOnly(EntryPoint = "pwx_pkg_extract_release", CallConvs = new[] { typeof(CallConvCdecl) })]
     public static int ReleaseExtraction(ulong operationId)
@@ -217,13 +226,9 @@ public static unsafe class Exports
         {
             using (PkgPackage package = PkgPackage.Open(packagePath))
             {
-                IReadOnlyList<PkgFile> files = package.Files;
-                long totalBytes = 0;
-                foreach (PkgFile file in files)
-                    totalBytes = checked(totalBytes + file.Size);
-
-                operation.BeginExtraction(totalBytes);
-                package.ExtractTo(destinationPath, new ExtractionProgressSink(operation), operation.Token);
+                operation.BeginExtraction(package.GetExtractionSize(includeMetadata: true));
+                package.ExtractTo(destinationPath, new ExtractionProgressSink(operation), operation.Token,
+                    includeMetadata: true);
             }
             operation.MarkCompleted();
         }
@@ -293,7 +298,9 @@ public static unsafe class Exports
         var writer = new LimitedBufferWriter(MaximumJsonResponseBytes - 1);
         try
         {
-            JsonSerializer.Serialize(writer, response, jsonTypeInfo);
+            using var jsonWriter = new Utf8JsonWriter(writer);
+            JsonSerializer.Serialize(jsonWriter, response, jsonTypeInfo);
+            jsonWriter.Flush();
         }
         catch (ResponseTooLargeException)
         {
@@ -361,6 +368,7 @@ public static unsafe class Exports
     {
         private readonly object _gate = new();
         private readonly CancellationTokenSource _cancellation = new();
+        private readonly TaskCompletionSource<bool> _terminalSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private string _state = "preparing";
         private long _completedBytes;
         private long _totalBytes;
@@ -376,6 +384,8 @@ public static unsafe class Exports
                 lock (_gate) return _state is "completed" or "cancelled" or "failed";
             }
         }
+
+        public bool WaitForTerminal(int timeoutMilliseconds) => _terminalSignal.Task.Wait(timeoutMilliseconds);
 
         public void BeginExtraction(long totalBytes)
         {
@@ -405,6 +415,7 @@ public static unsafe class Exports
                 _currentPath = string.Empty;
                 _state = "completed";
             }
+            _terminalSignal.TrySetResult(true);
         }
 
         public void MarkCancelled()
@@ -414,6 +425,7 @@ public static unsafe class Exports
                 _currentPath = string.Empty;
                 _state = "cancelled";
             }
+            _terminalSignal.TrySetResult(true);
         }
 
         public void MarkFailed(string errorType, string message)
@@ -425,6 +437,7 @@ public static unsafe class Exports
                 _currentPath = string.Empty;
                 _state = "failed";
             }
+            _terminalSignal.TrySetResult(true);
         }
 
         public void RequestCancellation()

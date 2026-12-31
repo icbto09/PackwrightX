@@ -72,6 +72,7 @@ enum BackendClientError: LocalizedError, Sendable {
     case nativeStatus(Int32)
     case backend(String)
     case responseTooLarge
+    case nativeOperationUnavailable
     case fileAccessDenied
 
     var errorDescription: String? {
@@ -88,13 +89,16 @@ enum BackendClientError: LocalizedError, Sendable {
             "The native response exceeded the supported size."
         case .fileAccessDenied:
             "PackwrightX could not obtain access to the selected Files item. Select the package again and check the Files and Folders permission."
+        case .nativeOperationUnavailable:
+            "The native extraction operation is no longer available. Select the package and destination again."
         }
     }
 }
 
 enum BackendClient {
-    private static let abiVersion: Int32 = 2
+    private static let abiVersion: Int32 = 3
     private static let maximumResponseBytes = 64 * 1024 * 1024
+    private static let maximumResponseReadAttempts = 4
 
     static func readPackageMetadata(at url: URL) throws -> PackageMetadata {
         try withPackageAccess(url) { coordinatedURL in
@@ -204,6 +208,14 @@ enum BackendClient {
         guard status == 0 else { throw BackendClientError.nativeStatus(status) }
     }
 
+    static func waitForExtractionTerminal(operationID: UInt64, timeoutMilliseconds: Int32 = 30_000) throws -> Bool {
+        let status = pwx_pkg_extract_wait_terminal(operationID, timeoutMilliseconds)
+        if status == 0 { return true }
+        if status == 5 { return false }
+        if status == 4 { throw BackendClientError.nativeOperationUnavailable }
+        throw BackendClientError.nativeStatus(status)
+    }
+
     static func releaseExtraction(operationID: UInt64) throws {
         let status = pwx_pkg_extract_release(operationID)
         guard status == 0 else { throw BackendClientError.nativeStatus(status) }
@@ -231,25 +243,38 @@ enum BackendClient {
         _ responseType: Response.Type,
         call: (UnsafeMutablePointer<UInt8>?, Int32, UnsafeMutablePointer<Int32>) -> Int32
     ) throws -> (Int32, Response) {
-        var requiredCapacity: Int32 = 0
-        let queryStatus = call(nil, 0, &requiredCapacity)
-        if queryStatus == 6 { throw BackendClientError.responseTooLarge }
-        guard queryStatus == 1, requiredCapacity > 0 else {
-            throw BackendClientError.nativeStatus(queryStatus)
-        }
-        guard Int(requiredCapacity) <= maximumResponseBytes else {
-            throw BackendClientError.responseTooLarge
-        }
+        for _ in 0..<maximumResponseReadAttempts {
+            var requiredCapacity: Int32 = 0
+            let queryStatus = call(nil, 0, &requiredCapacity)
+            if queryStatus == 6 { throw BackendClientError.responseTooLarge }
+            guard queryStatus == 1, requiredCapacity > 0 else {
+                throw BackendClientError.nativeStatus(queryStatus)
+            }
+            guard Int(requiredCapacity) <= maximumResponseBytes else {
+                throw BackendClientError.responseTooLarge
+            }
 
-        var responseBytes = [UInt8](repeating: 0, count: Int(requiredCapacity))
-        let responseStatus = responseBytes.withUnsafeMutableBufferPointer { buffer in
-            call(buffer.baseAddress, Int32(buffer.count), &requiredCapacity)
+            var responseBytes = [UInt8](repeating: 0, count: Int(requiredCapacity))
+            let responseStatus = responseBytes.withUnsafeMutableBufferPointer { buffer in
+                call(buffer.baseAddress, Int32(buffer.count), &requiredCapacity)
+            }
+            if responseStatus == 1 { continue }
+            guard responseStatus == 0 || responseStatus == 3 else {
+                if responseStatus == 6 { throw BackendClientError.responseTooLarge }
+                throw BackendClientError.nativeStatus(responseStatus)
+            }
+            guard let terminator = responseBytes.firstIndex(of: 0) else { continue }
+
+            do {
+                let responseData = Data(responseBytes[..<terminator])
+                return (responseStatus, try JSONDecoder().decode(responseType, from: responseData))
+            } catch is DecodingError {
+                continue
+            } catch {
+                throw BackendClientError.invalidNativeResponse
+            }
         }
-        guard let terminator = responseBytes.firstIndex(of: 0) else {
-            throw BackendClientError.invalidNativeResponse
-        }
-        let responseData = Data(responseBytes[..<terminator])
-        return (responseStatus, try JSONDecoder().decode(responseType, from: responseData))
+        throw BackendClientError.invalidNativeResponse
     }
 }
 

@@ -2,6 +2,16 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Phase 2 extraction completeness and polling hardening
+
+- **Commit:** pending; the exact source commit ID will be recorded in the next documentation update.
+- **Base:** `5f79f3de31c7fe7018c318222722f2cc64df47ea` (`ios-development` before this work session).
+- **Affected files:** `src/Packwright.Pkg/Reader/PkgPackage.cs`, `native/PackwrightX.NativeAOT/Exports.cs`, `ios/NativeABI/PackwrightXNative.h`, `ios/PackwrightX/BackendClient.swift`, `ios/PackwrightX/ContentView.swift`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
+- **Rationale:** make extraction match desktop output and preserve Files access through actual worker termination; close response-growth, polling and path-containment edge cases before the user's next local build.
+- **Changes:** ABI 3 serializes source-generated JSON through `Utf8JsonWriter` and the existing capped writer; Swift retries changing capacities, missing terminators, and decode failures at most four times. Cancellation/error cleanup now uses a C ABI terminal wait that blocks for up to 30 seconds per call without reserializing progress. The UI watchdog detects five minutes without observable progress and a 24-hour maximum. Extraction includes desktop `includeMetadata: true`, creates all indexed directories including empty ones and a `sce_sys` root, checks canonical relative path containment, uses a GUID-bound staging marker and exclusive destination lock, and removes only matching marker-owned abandoned stages. Build launcher, fingerprints, caches, offline design, and signing settings were untouched.
+- **Validation:** source inspection and `git diff --check` only. No test, NativeAOT publish, Swift/Xcode build, IPA packaging, CI, or device action was run. ABI 3 and terminal waiting are uncompiled. A native I/O call that cannot return may keep the terminal wait and security-scoped access alive; see `FINDINGS.md`.
+- **Readiness:** source is prepared for the user's next local launcher build. RecompileX folder layout is source-aligned with its documented `eboot.bin` root plus `sce_sys` convention but not yet device- or RecompileX-tested.
+
 ## 2026-12-30 — Phase 2 PFS inspection and streaming extraction source
 
 - **Commit:** `92dca0fc412608ff6258010e9270d4e69aa746ef` (`Implement PackwrightX Phase 2 extraction [skip ci]`).

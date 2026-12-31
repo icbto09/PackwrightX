@@ -2,6 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    private static let extractionNoProgressTimeout: TimeInterval = 5 * 60
+    private static let extractionMaximumDuration: TimeInterval = 24 * 60 * 60
+
     @State private var isChoosingPackage = false
     @State private var isChoosingDestination = false
     @State private var isReadingMetadata = false
@@ -240,6 +243,11 @@ struct ContentView: View {
             } else {
                 ProgressView("Preparing package filesystem…")
             }
+            if let extractionStatus {
+                Text(extractionStatus)
+                    .font(.caption)
+                    .accessibilityLiveRegion(.polite)
+            }
 
             Button("Cancel extraction", role: .destructive) {
                 cancelExtraction()
@@ -404,6 +412,11 @@ struct ContentView: View {
                 }
 
                 do {
+                    let extractionStartedAt = ProcessInfo.processInfo.systemUptime
+                    var lastProgressAt = extractionStartedAt
+                    var lastProgressState = ""
+                    var lastProgressBytes: Int64 = -1
+                    var lastProgressPath = ""
                     var lastSampleTime = ProcessInfo.processInfo.systemUptime
                     var lastSampleBytes: Int64 = 0
                     var smoothedRate: Double = 0
@@ -412,6 +425,14 @@ struct ContentView: View {
                         let progress = try BackendClient.extractionProgress(operationID: operationID)
                         extractionProgress = progress
                         let currentTime = ProcessInfo.processInfo.systemUptime
+                        if progress.state != lastProgressState
+                            || progress.completedBytes != lastProgressBytes
+                            || progress.currentPath != lastProgressPath {
+                            lastProgressAt = currentTime
+                            lastProgressState = progress.state
+                            lastProgressBytes = progress.completedBytes
+                            lastProgressPath = progress.currentPath
+                        }
                         let elapsed = currentTime - lastSampleTime
                         let deltaBytes = progress.completedBytes - lastSampleBytes
                         if elapsed > 0, deltaBytes > 0 {
@@ -443,18 +464,43 @@ struct ContentView: View {
                             isExtracting = false
                             return
                         default:
+                            if currentTime - extractionStartedAt > Self.extractionMaximumDuration {
+                                throw ExtractionWatchdogError.maximumDuration
+                            }
+                            if currentTime - lastProgressAt > Self.extractionNoProgressTimeout {
+                                throw ExtractionWatchdogError.noProgress
+                            }
                             await waitForProgressPoll()
                         }
                     }
                 } catch {
-                    try? BackendClient.cancelExtraction(operationID: operationID)
+                    do {
+                        try BackendClient.cancelExtraction(operationID: operationID)
+                    } catch {
+                        DiagnosticLog.writeFailure("Extraction cancellation request", error: error)
+                    }
+                    let cancellationRequestedAt = ProcessInfo.processInfo.systemUptime
+                    var terminalWaitWarningShown = false
+                    var terminalWaitErrorBackoff: TimeInterval = 1
                     while true {
-                        if let progress = try? BackendClient.extractionProgress(operationID: operationID),
-                           ["completed", "cancelled", "failed"].contains(progress.state) {
-                            operationReachedTerminalState = true
+                        do {
+                            if try await waitForNativeTerminal(operationID: operationID) {
+                                operationReachedTerminalState = true
+                                break
+                            }
+                        } catch BackendClientError.nativeOperationUnavailable {
+                            // A missing registry entry cannot still own a running worker; release the Files scope.
                             break
+                        } catch {
+                            DiagnosticLog.writeFailure("Extraction terminal wait", error: error)
+                            await waitForProgressPoll(interval: terminalWaitErrorBackoff)
+                            terminalWaitErrorBackoff = min(terminalWaitErrorBackoff * 2, 30)
                         }
-                        await waitForProgressPoll()
+                        let cancellationWait = ProcessInfo.processInfo.systemUptime - cancellationRequestedAt
+                        if cancellationWait >= 60, !terminalWaitWarningShown {
+                            extractionStatus = "Cancellation is taking longer than expected. Files access remains open until the native operation stops."
+                            terminalWaitWarningShown = true
+                        }
                     }
                     errorMessage = error.localizedDescription
                     DiagnosticLog.writeFailure("Package extraction", error: error)
@@ -490,10 +536,22 @@ struct ContentView: View {
         throw ExtractionPreflightError.capacityUnavailable
     }
 
-    private func waitForProgressPoll() async {
+    private func waitForProgressPoll(interval: TimeInterval = 0.25) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(250)) {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + interval) {
                 continuation.resume()
+            }
+        }
+    }
+
+    private func waitForNativeTerminal(operationID: UInt64) async throws -> Bool {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    continuation.resume(returning: try BackendClient.waitForExtractionTerminal(operationID: operationID))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
             }
         }
     }
@@ -526,6 +584,20 @@ private enum ExtractionPreflightError: LocalizedError {
             "The selected destination did not report available storage capacity. Choose a local or external folder with readable capacity information."
         case .insufficientCapacity:
             "The selected destination does not have enough free space for this extraction and its safety margin."
+        }
+    }
+}
+
+private enum ExtractionWatchdogError: LocalizedError {
+    case noProgress
+    case maximumDuration
+
+    var errorDescription: String? {
+        switch self {
+        case .noProgress:
+            "Extraction made no observable progress for five minutes. Cancellation was requested."
+        case .maximumDuration:
+            "Extraction exceeded its 24-hour time limit. Cancellation was requested."
         }
     }
 }

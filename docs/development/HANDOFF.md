@@ -1,72 +1,47 @@
 # PackwrightX development handoff
 
-## Project and current state
+Updated 2026-12-30. Read `AGENTS.md` and all seven files in `docs/development/` before making the next change. The current task is Phase 2 extraction source hardening; the source is intentionally uncompiled because the user will build locally.
 
-Repository: `https://github.com/icbto09/PackwrightX`
+## Goal and constraints
 
-Upstream: `https://github.com/itsmemac/Packwright`
+PackwrightX is a native SwiftUI iOS frontend around the existing C# package engines. Deploy .NET 10 NativeAOT as an ARM64 C-compatible framework, with no JIT and local processing. Preserve desktop behavior, GPL-3.0 and attribution to [itsmemac/Packwright](https://github.com/itsmemac/Packwright). Keep future RecompileX support behind an adapter/capability seam. Never commit game files, user data, credentials, signing material, or sensitive diagnostics.
 
-Branch: `ios-development`
+The user explicitly authorized source changes and a `[skip ci]` commit/push, but explicitly prohibited compilation and CI in this phase. Do not run the local launcher or `dotnet`, Xcode, test, or CI commands. Do not configure Apple signing. Keep the single-script workflow and local caches.
 
-Baseline: `f5d7c3bd7254d04638d281331a56ea3998f55080`
-Working source base before this Phase 2 change: `e8baba77d2fed4d96fba9039feb346aa20ed371a`. Phase 2 source commit: `92dca0fc412608ff6258010e9270d4e69aa746ef` (`Implement PackwrightX Phase 2 extraction [skip ci]`).
+## Repository and state
 
-PackwrightX adds native SwiftUI iOS UI while reusing upstream C# processing engines through .NET 10 NativeAOT and a versioned C ABI. The target is a standalone ARM64, no-JIT IPA with local-only processing. Preserve desktop behavior, GPL-3.0 and attribution. Future RecompileX integration is a separate adapter. Never commit/upload game packages, credentials, signing profiles, or sensitive diagnostics. Commits include `[skip ci]`.
+- Repository: `https://github.com/icbto09/PackwrightX`, branch `ios-development`, upstream project `https://github.com/itsmemac/Packwright`.
+- Baseline: `f5d7c3bd7254d04638d281331a56ea3998f55080`.
+- Previously committed source before this hardening: `92dca0fc412608ff6258010e9270d4e69aa746ef`; docs follow-up `59050b6536d839ce740109510c2069eb96ad723b`.
+- Last repository HEAD at start of this work session: `5f79f3de31c7fe7018c318222722f2cc64df47ea`.
+- This work changes `PkgPackage.cs`, NativeAOT `Exports.cs`, the C header, Swift `BackendClient.swift` and `ContentView.swift`, plus docs. Record the exact resulting commit after it is created and pushed.
+- Required dev docs: `STATUS.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `FINDINGS.md`, `TESTING.md`, `ROADMAP.md`, and this `HANDOFF.md`. `AGENTS.md` makes these requirements mandatory.
 
-**Current readiness:** user-reported Phase 1 physical-device metadata test passed (details below). Phase 2 implementation is in source but has not been compiled, packaged, or runtime-tested. No build or CI was initiated. The user will run `~/packwrightx-build.sh` on the Mac mini.
+## Implemented source design (not compiled)
 
-## User-reported device result
+- Native C ABI is version 3. JSON uses source-generated `JsonTypeInfo<T>` with `Utf8JsonWriter` and a capped `IBufferWriter<byte>` (64 MiB). Swift retries a fresh size query/write at most four times for capacity growth, missing NUL termination, or decode errors. Oversize is explicit.
+- PFS inspection returns files, directories, and total extraction bytes including exported metadata. Swift shows every metadata row and provides Files package/destination pickers, capacity check, progress/speed/ETA, cancellation, and diagnostic export.
+- Extraction calls the existing `PkgPackage.ExtractTo(... includeMetadata: true)`, as the desktop `Ps5PackageExtraction` service does. It streams PFS payload through a 1 MiB buffer, creates empty indexed directories, writes real metadata entries under `sce_sys`, and returns the title's PFS root directly in the content-ID-named output folder. RecompileX's iOS guide describes an input title folder with `eboot.bin` and `sce_sys`; no RecompileX runtime test has been performed and missing files are not synthesized.
+- Output destination must not exist and is guarded by a per-destination `CreateNew`/delete-on-close lock. A fresh GUID sibling stage has a matching GUID marker; recovery removes only exact marker-owned, non-symlink stage directories. Stale locks fail closed. Errors/cancellation clean the active stage and expose cleanup failure. Canonical `Path.GetFullPath`/`Path.GetRelativePath` checks reject paths escaping the stage. Unmarked orphan folders are retained; a crash before marker creation or after marker removal but before move can leave one.
+- Swift security-scoped source and destination URLs and `NSFileCoordinator` coordination remain alive until the native operation is terminal. Progress JSON polling runs at 250 ms, with a five-minute no-observable-progress timeout and a 24-hour maximum; on error/watchdog it requests cancellation. `pwx_pkg_extract_wait_terminal` waits up to 30 seconds per call on a native completion signal, without JSON serialization. If OS I/O never returns, the wait may remain active; releasing access earlier would risk the native worker losing its files.
+- Memory caveat: package index/DTO/decoded UI state scales with entry count. PFS content is streamed. Each metadata entry still uses the engine's existing `ReadEntry` byte-array method, so one individual large metadata entry can use corresponding memory. No measurement exists.
 
-The user reports a physical device opened a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identified format v3, and returned 28 metadata entries including filenames, sizes and encryption flags. Device model, iOS version, app build identifier/hash and diagnostic export were not given. Treat this as user-reported ABI 1 metadata evidence; it does not validate the Phase 2 ABI 2 implementation.
+## First next validation (user-owned)
 
-## Phase 2 source changes
+The user runs `~/packwrightx-build.sh` in Terminal. Then inspect local output and record exact source commit, build identifier, SHA-256, toolchain and diagnostics. Verify ABI 3 exports including `pwx_pkg_extract_wait_terminal`, ARM64, framework dependencies, and the app's actual Mach-O minimum iOS version. Resolve visible AOT/Swift concurrency errors rather than suppressing them. Do not run this build from Codex.
 
-- `native/PackwrightX.NativeAOT/Exports.cs`: ABI version 2, PFS filesystem JSON inspection, opaque extraction operation start/progress/cancel/release, bounded JSON response serialization, generated JSON DTOs, status/error envelopes.
-- `ios/NativeABI/PackwrightXNative.h`: ABI 2 declarations for inspection/extraction.
-- `ios/PackwrightX/BackendClient.swift`: Sendable response models and C ABI calls.
-- `ios/PackwrightX/ContentView.swift`: no 12-entry cap; full metadata display, PFS file/directory list, Files package/folder pickers, capacity preflight, extraction progress/speed/ETA/cancel, accessible log export.
-- `ios/PackwrightX/DiagnosticLog.swift`: exports the existing path-free persistent log.
-- `src/Packwright.Pkg/Reader/PkgPackage.cs`: cancellation checks before/after 1 MiB reads; staging cleanup errors are surfaced in an `AggregateException` rather than silently swallowed.
-- Development docs record the implementation and all unverified parts. `scripts/build-ios-ipa.sh`, `scripts/packwrightx-build.sh`, launcher installation and artifacts were not changed.
+After build, the user can sideload the unsigned IPA using a local signer. Device checks should include metadata and PFS inspection; internal and USB-C Files destinations; `eboot.bin` and `sce_sys` layout; empty directories and nested metadata; capacity errors; progress/ETA; cancellation and stage cleanup; stale marked/unmarked folders; diagnostic export/privacy; memory and throughput. Record device model, iOS version, build identifier, and results. Do not include package paths or data in logs/docs.
 
-The app reuses `PkgPackage.Files`, `.Directories`, `OpenFile`, and `ExtractTo`. Extraction uses the existing PFS reader, streams content through a 1 MiB array plus stream buffers, stages beside the final target, validates file lengths, and moves staging only on success. On cancellation/failure it tries to remove the staging directory; a cleanup failure is exposed. Output child directories must not exist already. The UI currently extracts indexed PFS files and does not request optional `includeMetadata` entries.
+## Toolchain and prior verification
 
-The package and destination URLs' security scopes are held through their operations. `NSFileCoordinator` wraps package reads and holds the selected destination folder's coordinated write for the full extraction. Files folder selection can target a location surfaced by iOS Files, including attached USB-C media when exposed by Files. Capacity preflight checks available capacity and reserves `max(5%, 128 MiB)`; unavailable capacity fails closed. This support is source implementation only. File-provider write behavior, USB-C, and capacity accuracy need device validation.
+Mac mini toolchain last checked 2026-12-30: ARM64 .NET SDK 10.0.405 under `/Users/nickolaswoodfy/.dotnet`; Xcode 27.3 build 27C47; iOS SDK 27.3; Swift 6.4.4. Historical ABI 1 NativeAOT and unsigned Xcode/IPA build passed. The app Mach-O minimum was iOS 17.0 and arm64; the prior framework was arm64 and Apple-system-only. These are not ABI 3 evidence. No signing identity was configured. One visible nonfatal AppIntents metadata warning existed in the old Xcode build.
 
-Extraction payload buffering is bounded, but total process memory is not constant: the existing PFS index scales with entry count, the bridge projects DTOs, and Swift decodes the complete file/directory list. JSON serialization is capped at 64 MiB and copied directly into the C output buffer; Swift response bytes/Data and decoded objects add further transient memory. Oversized responses fail explicitly. No index paging or large-index measurement exists.
+The user reports a successful Phase 1 iPhone metadata test: a 33.91 GB PRAGMATA FPKG (`PPSA02530`), format v3, 28 entries. Device/iOS/app build identifiers were not provided. This does not test Phase 2.
 
-## Architecture and source audit
+## Launcher, caches, and artifacts
 
-- NativeAOT project directly references `src/Packwright.Pkg`; no desktop app/Core/Containers/UFS2 dependency is added.
-- The C ABI uses fixed-width arguments and caller-owned UTF-8 JSON buffers; no managed objects cross into Swift.
-- `Packwright.Pkg` has no explicit NuGet dependency. `Packwright.Core` uses BCnEncoder/SkiaSharp and contains network/console transfer services; Containers uses ZstdSharp; UFS2 includes Windows-only raw-device `kernel32.dll` P/Invoke. These are not in the iOS path.
-- Retail header-only FIH fallback is not connected. Do not fabricate support or hide parser/AOT errors.
-- App diagnostics persist operation labels/error types only; selected URLs, package contents and exception messages must never be logged. UI may display detailed errors.
-- A future RecompileX adapter should be isolated behind a capability/operation contract. No RecompileX code or networking dependency exists.
+Mac build checkout is `~/Developer/PackwrightX`, outside the protected Codex workspace. Persistent launcher is `~/packwrightx-build.sh`, resolving to tracked `scripts/packwrightx-build.sh`. The launcher rejects dirty/conflicting histories, fetches and fast-forwards `origin/ios-development` only, invokes `scripts/build-ios-ipa.sh --unsigned-ipa`, keeps output visible, prevents concurrent launches, and archives local artifacts under `~/PackwrightX-Artifacts/{Latest,Previous-Builds,Logs}`. It keeps backend, framework, and frontend fingerprints separate. Do not alter or invoke it for this source task. No artifacts go to GitHub.
 
-See `ARCHITECTURE.md` and `FINDINGS.md` for full dependency, memory and failure analysis.
+## Required documentary discipline
 
-## Previously verified Mac toolchain and Phase 1 build
-
-Last toolchain check (2026-12-30): .NET SDK 10.0.405 at `/Users/nickolaswoodfy/.dotnet`, ARM64 host; Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. Prior ABI 1 NativeAOT-only publish had no AOT warnings/errors. Prior ABI 1 unsigned SwiftUI/Xcode build linked the framework and both exports; app Mach-O minimum was iOS 17.0, framework Mach-O minimum 12.2, binaries ARM64, dependencies Apple system-only/no CoreCLR. Unsigned IPA packaged and resumable stage skips were verified. One visible informational AppIntents metadata warning remained. These facts are historical for ABI 1 and must be rechecked after Phase 2 source changes.
-
-The unsigned IPA must be re-signed by the user's selected sideloading tool before iOS installation. Do not configure Apple signing or run a signed workflow without explicit authorization.
-
-## Launcher and caches
-
-The Mac mini has `~/packwrightx-build.sh` symlinked to the tracked launcher in `~/Developer/PackwrightX`, outside the protected Codex workspace. Command: `~/packwrightx-build.sh`. It fetches/fast-forwards a clean branch, then invokes the existing `scripts/build-ios-ipa.sh --unsigned-ipa`. It maintains separate backend, framework and frontend fingerprints; a SwiftUI-only change should not invalidate NativeAOT. Artifacts, checksums, provenance and logs stay local in `~/PackwrightX-Artifacts/{Latest,Previous-Builds,Logs}`. Do not run the launcher while working in Codex because it compiles. Phase 2 edits affect backend (`Exports.cs` and Pkg source), ABI and frontend fingerprints; the exact cache result awaits the user's build.
-
-The local relocated checkout's existing caches and Git history were preserved. Let the user's launcher fetch the pushed development branch; no cache cleanup is needed. Keep output outside Git.
-
-## Required validation after user build
-
-1. Review local launcher log for NativeAOT and Swift diagnostics without suppression. Confirm ABI 2 C symbols, ARM64 architecture, embedded dependencies and actual app Mach-O minimum iOS version.
-2. Record commit hash, artifact/build identifier, checksum and toolchain in `TESTING.md`.
-3. Device-test full metadata display and PFS inspection.
-4. Test extraction to internal Files and USB-C Files destinations; measure peak memory, speed and ETA; cancel during a large file; verify staging cleanup and output publication.
-5. Test insufficient and unknown capacity, existing destination, write failure and diagnostic export. Inspect logs for privacy.
-6. Update all seven development docs for each meaningful result, failure or root cause. No game files in logs or Git.
-
-## Repository documentation and session rules
-
-Read `AGENTS.md`, then the seven files under `docs/development/` before changing code. Update `STATUS.md`, `CHANGELOG.md`, `ARCHITECTURE.md`, `FINDINGS.md`, `TESTING.md`, `ROADMAP.md` and this handoff alongside every meaningful change. Distinguish user-reported, source-reviewed, compiled, and device-verified evidence. Record exact commit IDs after they exist via a follow-up doc update. No CI or compilation unless the user authorizes it; current explicit instruction is that the user will run the local build launcher.
+For every meaningful code change, build, test, failure, or discovery, update all seven development docs in the same session. Separate user-reported facts, source-review facts, compiled evidence, and device evidence. Record unsuccessful approaches/root causes. Keep `STATUS.md` concise. Use `[skip ci]` in commits. Do not declare this phase build-verified until the user's local build.

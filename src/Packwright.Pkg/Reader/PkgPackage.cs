@@ -34,6 +34,8 @@ public sealed partial class PkgPackage : IDisposable
     private const int EntryRecordSize = 0x20;
     private const uint EntryNamesId = 0x0200;
     private const string PlainSeed = "PPRPLAIN-NOAUTH!";
+    private const string ExtractionMarkerName = ".packwrightx-extraction-staging";
+    private const string ExtractionMarkerContents = "PackwrightX staging directory v1";
     private static ReadOnlySpan<byte> FihMagic => [0x7F, (byte)(char)70, (byte)(char)73, (byte)(char)72];
     private static ReadOnlySpan<byte> LihMagic => [0x7F, (byte)(char)76, (byte)(char)73, (byte)(char)72];
     private static ReadOnlySpan<byte> CntMagic => [0x7F, (byte)(char)67, (byte)(char)78, (byte)(char)84];
@@ -289,6 +291,18 @@ public sealed partial class PkgPackage : IDisposable
         }
     }
 
+    /// <summary>Returns the bytes written by <see cref="ExtractTo"/> for the selected metadata mode.</summary>
+    public long GetExtractionSize(bool includeMetadata = false)
+    {
+        IReadOnlyList<PkgFile> files = Files;
+        long total = files.Sum(file => file.Size);
+        if (!includeMetadata) return total;
+
+        foreach (MetadataOutput metadata in MetadataToExtract(files))
+            total = checked(total + metadata.Entry.Size);
+        return total;
+    }
+
     /// <summary>Opens one file as a read-only, seekable stream. Only the blocks that are read are decoded.</summary>
     internal long InnerImageSize { get { EnsureInner(); return _mount!.MountSize; } }
 
@@ -416,15 +430,42 @@ public sealed partial class PkgPackage : IDisposable
         bool includeMetadata = false)
     {
         string root = System.IO.Path.GetFullPath(destination);
-        if (Directory.Exists(root)) throw new IOException("The extraction destination already exists: " + root);
+        if (Directory.Exists(root) || File.Exists(root))
+            throw new IOException("The extraction destination already exists: " + root);
+
+        // Keep same-destination operations from racing and make abandoned staging folders recoverable
+        // after a process exit. The delete-on-close lock is per final destination.
+        string? destinationParent = System.IO.Path.GetDirectoryName(root);
+        if (destinationParent is null) throw new IOException("The extraction destination has no parent directory.");
+        Directory.CreateDirectory(destinationParent);
+        string lockPath = root + ".extracting.lock";
+        using var destinationLock = new FileStream(lockPath, FileMode.CreateNew, FileAccess.ReadWrite,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (Directory.Exists(root) || File.Exists(root))
+            throw new IOException("The extraction destination already exists: " + root);
+        RemoveAbandonedStagingFolders(root);
+
         IReadOnlyList<PkgFile> files = Files;
-        long total = files.Sum(f => f.Size), done = 0;
-        string staging = root + ".extracting." + Guid.NewGuid().ToString("N");
+        IReadOnlyList<string> directories = Directories;
+        IReadOnlyList<MetadataOutput> metadata = includeMetadata ? MetadataToExtract(files) : [];
+        long total = files.Sum(file => file.Size), done = 0;
+        foreach (MetadataOutput item in metadata) total = checked(total + item.Entry.Size);
+        string stagingId = Guid.NewGuid().ToString("N");
+        string staging = root + ".extracting." + stagingId;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(staging);
+            File.WriteAllText(System.IO.Path.Combine(staging, ExtractionMarkerName),
+                ExtractionMarkerContents + "\n" + stagingId, Encoding.UTF8);
             byte[] buffer = new byte[1024 * 1024];
+            foreach (string directory in directories)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(ResolveContained(staging, directory));
+            }
+            if (includeMetadata)
+                Directory.CreateDirectory(ResolveContained(staging, "sce_sys"));
             foreach (PkgFile file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -445,8 +486,9 @@ public sealed partial class PkgPackage : IDisposable
                 }
                 if (output.Length != file.Size) throw new EndOfStreamException($"'{file.Path}' ended early.");
             }
-            if (includeMetadata) WriteMetadataEntries(staging, cancellationToken);
+            if (metadata.Count > 0) WriteMetadataEntries(staging, metadata, progress, cancellationToken, ref done, total);
             cancellationToken.ThrowIfCancellationRequested();
+            File.Delete(System.IO.Path.Combine(staging, ExtractionMarkerName));
             Directory.Move(staging, root);
         }
         catch (Exception extractionError)
@@ -469,27 +511,78 @@ public sealed partial class PkgPackage : IDisposable
     // The system entries are bookkeeping of the container itself; everything else is content of the title.
     private static readonly HashSet<uint> SystemEntryIds = [0x0001, 0x0010, 0x0020, 0x0080, 0x0100, 0x0200, 0x040A];
 
-    private void WriteMetadataEntries(string staging, CancellationToken cancellationToken)
+    private IReadOnlyList<MetadataOutput> MetadataToExtract(IReadOnlyList<PkgFile> files)
     {
+        var paths = new HashSet<string>(files.Select(file => file.Path), StringComparer.Ordinal);
+        var result = new List<MetadataOutput>();
         foreach (PkgEntry entry in Entries)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             if (SystemEntryIds.Contains(entry.Id)) continue;
             string name = Writer.PkgEntryTable.FileNameOf(entry.Id) ?? $"entry_0x{entry.Id:X4}.bin";
-            string target = ResolveContained(staging, "sce_sys/" + name);
-            if (File.Exists(target)) continue;
-            byte[] data = entry.IsEncrypted ? ReadEntry(entry, Passcode) : ReadEntry(entry);
+            string relativePath = "sce_sys/" + name;
+            if (paths.Add(relativePath)) result.Add(new MetadataOutput(entry, relativePath));
+        }
+        return result;
+    }
+
+    private void WriteMetadataEntries(string staging, IReadOnlyList<MetadataOutput> metadata,
+        IProgress<PkgExtractProgress>? progress, CancellationToken cancellationToken, ref long completed, long total)
+    {
+        foreach (MetadataOutput item in metadata)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string target = ResolveContained(staging, item.RelativePath);
+            // Match the desktop engine's no-overwrite behavior on both case-sensitive and insensitive volumes.
+            if (File.Exists(target))
+            {
+                completed = checked(completed + item.Entry.Size);
+                progress?.Report(new PkgExtractProgress(completed, total, item.RelativePath));
+                continue;
+            }
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-            File.WriteAllBytes(target, data);
+            byte[] data = item.Entry.IsEncrypted ? ReadEntry(item.Entry, Passcode) : ReadEntry(item.Entry);
+            if (data.LongLength != item.Entry.Size)
+                throw new EndOfStreamException($"'{item.RelativePath}' ended early.");
+            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024);
+            output.Write(data);
+            completed = checked(completed + data.LongLength);
+            progress?.Report(new PkgExtractProgress(completed, total, item.RelativePath));
         }
     }
+
+    private static void RemoveAbandonedStagingFolders(string root)
+    {
+        string? parent = System.IO.Path.GetDirectoryName(root);
+        if (parent is null || !Directory.Exists(parent)) return;
+
+        string prefix = System.IO.Path.GetFileName(root) + ".extracting.";
+        foreach (string candidate in Directory.EnumerateDirectories(parent, "*", SearchOption.TopDirectoryOnly))
+        {
+            string name = System.IO.Path.GetFileName(candidate);
+            if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            string suffix = name[prefix.Length..];
+            if (!Guid.TryParseExact(suffix, "N", out _)) continue;
+            if ((File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0) continue;
+            string markerPath = System.IO.Path.Combine(candidate, ExtractionMarkerName);
+            if (!File.Exists(markerPath)) continue;
+            if ((File.GetAttributes(markerPath) & FileAttributes.ReparsePoint) != 0) continue;
+            string expectedMarker = ExtractionMarkerContents + "\n" + suffix;
+            if (File.ReadAllText(markerPath, Encoding.UTF8) == expectedMarker)
+                Directory.Delete(candidate, recursive: true);
+        }
+    }
+
+    private sealed record MetadataOutput(PkgEntry Entry, string RelativePath);
     private static string ResolveContained(string root, string relative)
     {
         if (string.IsNullOrWhiteSpace(relative) || System.IO.Path.IsPathRooted(relative))
             throw new InvalidDataException("A package path is unsafe.");
-        string rootFull = System.IO.Path.GetFullPath(root) + System.IO.Path.DirectorySeparatorChar;
-        string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, relative));
-        if (!target.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+        string rootFull = System.IO.Path.GetFullPath(root);
+        string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(rootFull, relative));
+        string relativeToRoot = System.IO.Path.GetRelativePath(rootFull, target);
+        if (System.IO.Path.IsPathRooted(relativeToRoot)
+            || relativeToRoot == ".."
+            || relativeToRoot.StartsWith(".." + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidDataException("A package path escapes the extraction folder.");
         return target;
     }

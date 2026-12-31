@@ -50,9 +50,9 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 
 ## Assumptions and unverified risks
 
-- The prior ABI 1 `Packwright.Pkg` NativeAOT closure and SwiftUI framework link compiled successfully. ABI 2 source and its expanded AOT closure remain uncompiled.
+- The prior ABI 1 `Packwright.Pkg` NativeAOT closure and SwiftUI framework link compiled successfully. ABI 3 source and its extraction closure remain uncompiled.
 - The user reports an installed app successfully parsed metadata on a physical device. Device/build IDs were not provided. Phase 2 file inspection/extraction has no device evidence yet.
-- Swift source for ABI 2 has not been type-checked. Concurrency warnings/errors and native symbol resolution are unknown until the user's next launcher build.
+- Swift source for ABI 3 has not been type-checked. Concurrency warnings/errors and native symbol resolution are unknown until the user's next launcher build.
 - File import metadata parsing worked on the user's device. Folder writing, long-lived security-scoped access, file-provider coordination and USB-C writes remain untested.
 - PFS index size, app memory, extraction speed, cancellation latency, capacity accuracy and provider-specific behavior have not been measured.
 
@@ -128,12 +128,12 @@ The old path was inside a protected Codex workspace and is consistent with the r
 
 ## Phase 2 source review and user-reported metadata test — 2026-12-30
 
-Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. It has not been built.
+Initial Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. It has not been built.
 
 ### User-reported device evidence
 
 - The user reports a physical iPhone opened a 33.91 GB PRAGMATA FPKG, content ID `PPSA02530`, identified format version 3, and returned 28 metadata entries including names, sizes and encryption flags.
-- This is successful Phase 1 metadata evidence only. The device model, iOS version, app build ID/hash and diagnostic export were not included in the report. Do not attach the result to the uncompiled Phase 2 ABI 2 source.
+- This is successful Phase 1 metadata evidence only. The device model, iOS version, app build ID/hash and diagnostic export were not included in the report. Do not attach the result to the uncompiled Phase 2 ABI 3 source.
 
 ### Verified source facts (not compiled in this phase)
 
@@ -142,12 +142,38 @@ Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. It ha
 - `ExtractTo` stages output beside the final directory and moves the staging folder into place only after successful extraction. It requires the final directory not to exist.
 - The engine previously checked cancellation only between files and swallowed an `IOException` if staging cleanup failed. Phase 2 source now checks cancellation before/after each 1 MiB read and wraps extraction plus cleanup errors in `AggregateException` if cleanup also fails. Neither behavior has runtime validation yet.
 - `BackendClient` holds the package scope and coordinates package reads. The UI holds package and destination scopes through extraction completion; a coordinated destination-folder write is held until the NativeAOT operation reaches terminal state. The Files folder importer allows the user to select locations exposed by Files, including external USB-C storage when present; no physical USB-C test was run.
-- Storage preflight requires the indexed payload bytes plus `max(5%, 128 MiB)`. It fails closed when both capacity resource values are unavailable. This is a preflight check, not a guarantee that capacity cannot change during extraction.
+- Storage preflight requires PFS payload and exported metadata bytes plus `max(5%, 128 MiB)`. It fails closed when both capacity resource values are unavailable. This is a preflight check, not a guarantee that capacity cannot change during extraction.
 - Swift shows every metadata entry and a lazy `List` of PFS directories/files. It polls extraction progress at 250 ms, estimates smoothed throughput and remaining time, and can request cancellation. Diagnostic export uses the existing 2 MB rotated path-free log and the system file exporter. These are source observations only.
-- ABI 2 functions are declared in the C header and mirrored in Swift. The NativeAOT ABI version constant was changed to 2. Symbol export, AOT support for worker tasks, actual Swift import/link, and all framework properties remain unverified until compiled.
+- Initial ABI 2 source added file inspection and extraction operations. Its symbol export, AOT worker support, Swift import/link, and framework properties were unverified.
 
 ### Unsuccessful approaches / limitations
 
 - No new Phase 2 runtime approach has yet failed because compilation/device work was explicitly deferred to the user. Treat provider support and UI/API behavior as untested, not as successful merely because the source is present.
 - An initial inspection implementation would have serialized a full response and checked its size after allocating it. Source review identified that this did not enforce a response-memory ceiling. It was replaced by a capped `IBufferWriter<byte>` that stops JSON serialization at 64 MiB and copies directly from the writer into the caller buffer. The native serializer buffer and C output buffer can each be up to 64 MiB; Swift's response bytes/Data and decoded values add further transient memory. The PFS index/DTO projections also scale with entry count, and no large-index benchmark exists.
 - Apple's directory-picker guidance requires coordinated file operations in addition to security-scoped access. The first Phase 2 draft relied only on the scope and direct paths; this was corrected to coordinate reads and hold a coordinated write over the destination folder during extraction. This is source-reviewed and still needs file-provider/USB-C device validation.
+
+## Phase 2 extraction hardening — source review, 2026-12-30
+
+The hardening changes are uncompiled and device-untested. No failed compile or runtime result is implied by the following findings.
+
+### Verified in source
+
+- The native JSON function now calls the source-generated `JsonSerializer.Serialize(Utf8JsonWriter, response, JsonTypeInfo<T>)` overload. Its writer is an `IBufferWriter<byte>` with a 64 MiB maximum and throws before growth can exceed that cap. This is source inspection only.
+- The earlier source passed the bounded `IBufferWriter<byte>` directly to the source-generated overload. That overload requires an `Utf8JsonWriter`; the call was corrected before a build. No compiler failure was recorded because compilation was not authorized.
+- Swift rereads the current required capacity for every attempt and retries at most four times if the response grew between the size query and write, the output lacks a NUL terminator, or JSON decoding fails. A too-large response is returned explicitly. Repeated stable malformed JSON therefore terminates with an error instead of retrying forever.
+- The 250 ms progress JSON loop has a five-minute no-observable-progress watchdog and a 24-hour total limit. A terminal native wait export uses a `TaskCompletionSource` signal and waits for at most 30 seconds per call; cancellation/error drain no longer repeatedly allocates/decodes progress JSON. It can continue waiting if a native file operation does not return, because the security-scoped URLs and coordinated destination write must remain valid until the worker actually terminates.
+- The C# extraction now sets `includeMetadata: true`, matching desktop `Ps5PackageExtraction.ExtractAsync`. It uses the same package entry filename map, writes real non-system metadata entries under `sce_sys`, and creates every indexed PFS directory even if empty. It does not create synthetic title files. The output path has the PFS user root at its top level; RecompileX compatibility assumes the input package itself contains the needed `eboot.bin` and metadata. This shape has not been run through RecompileX.
+- `Path.GetRelativePath` containment replaces a case-insensitive string-prefix comparison. On case-sensitive external volumes, the old check could consider `/root/Other/...` beneath `/root/other/`; the canonical-relative check rejects traversal using host path semantics.
+- Abandoned stage removal is limited to an exact final-name prefix, valid GUID suffix, non-symlink stage and marker, and marker containing the matching GUID. A same-destination `CreateNew`/delete-on-close lock serializes recovery and extraction. A stale lock that survives process exit fails closed instead of opening and later deleting a pre-existing file. Unmarked matching folders are deliberately left alone. A process crash in the tiny interval before marker write or after marker deletion but before directory move can leave an unmarked orphan; recovery does not guess that it is safe to delete.
+- Payload reads remain 1 MiB and cancellation is checked before and after each read. Metadata uses the existing `ReadEntry` array API one entry at a time, so an unusually large metadata entry can allocate a correspondingly large array. Index, DTO, and decoded UI memory also scale with entry count.
+
+### Source-review corrections made before validation
+
+- The first lock draft used `OpenOrCreate` with delete-on-close, which could open and later delete a pre-existing unrelated sibling file. It now uses `CreateNew`; if a stale lock survives a process exit, extraction fails closed rather than replacing it.
+- The first lock draft also assumed the destination parent already existed. `ExtractTo` previously created parent directories through stage creation, so the helper now creates the destination parent before taking the lock to preserve desktop behavior.
+- The first metadata collision set was case-insensitive, which could omit an entry on a case-sensitive volume. It now filters exact duplicate paths and checks `File.Exists` when writing, matching the desktop engine's no-overwrite behavior on the actual volume. This collision behavior has not been device-tested.
+
+### Compatibility/validation boundary
+
+- ABI 3 is now declared by the C header and Swift client and exports `pwx_pkg_extract_wait_terminal`. The NativeAOT export, Swift importer, C# task/threading behavior, and concurrency diagnostics have not been compiled or linked.
+- No Phase 2 behavior is build-, device-, USB-C-, or RecompileX-verified. The user's next launcher build is the first validation point. The local launcher and fingerprint scripts were not changed.
