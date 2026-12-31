@@ -4,7 +4,7 @@
 
 **User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
 
-**Phase 2 source is uncompiled and untested.** ABI 2 adds PFS inspection and extraction operations, but no compilation, build, CI, storage-provider test, or extraction test was initiated in this session. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to the prior ABI 1 source. The prior unsigned IPA requires re-signing before iOS installation.
+**Phase 2 source `92dca0fc412608ff6258010e9270d4e69aa746ef` is uncompiled and untested.** ABI 2 adds PFS inspection and extraction operations, but no compilation, build, CI, storage-provider test, or extraction test was initiated in this session. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to the prior ABI 1 source. The prior unsigned IPA requires re-signing before iOS installation.
 
 ## Toolchain — 2026-12-30
 

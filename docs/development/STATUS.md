@@ -4,7 +4,7 @@
 
 **Branch:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
-**Latest source base:** `e8baba77d2fed4d96fba9039feb346aa20ed371a`; Phase 2 source and docs are pending commit/push.
+**Latest source commit:** `92dca0fc412608ff6258010e9270d4e69aa746ef` (`Implement PackwrightX Phase 2 extraction [skip ci]`); documentation follow-up and push are in progress.
 
 **Readiness:** Phase 2 implementation is prepared for the user's local launcher build. It has **not been compiled or device-tested**. No build or CI was started. ABI 2 now adds complete PFS metadata inspection and opaque extraction operations using the existing C# engine. The earlier physical-device metadata test passed as reported by the user; it does not validate these new changes.
 

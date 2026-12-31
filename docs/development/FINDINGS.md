@@ -128,6 +128,8 @@ The old path was inside a protected Codex workspace and is consistent with the r
 
 ## Phase 2 source review and user-reported metadata test — 2026-12-30
 
+Phase 2 implementation commit: `92dca0fc412608ff6258010e9270d4e69aa746ef`. It has not been built.
+
 ### User-reported device evidence
 
 - The user reports a physical iPhone opened a 33.91 GB PRAGMATA FPKG, content ID `PPSA02530`, identified format version 3, and returned 28 metadata entries including names, sizes and encryption flags.

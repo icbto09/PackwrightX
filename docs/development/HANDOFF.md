@@ -9,7 +9,7 @@ Upstream: `https://github.com/itsmemac/Packwright`
 Branch: `ios-development`
 
 Baseline: `f5d7c3bd7254d04638d281331a56ea3998f55080`
-Working source base before this Phase 2 change: `e8baba77d2fed4d96fba9039feb346aa20ed371a`.
+Working source base before this Phase 2 change: `e8baba77d2fed4d96fba9039feb346aa20ed371a`. Phase 2 source commit: `92dca0fc412608ff6258010e9270d4e69aa746ef` (`Implement PackwrightX Phase 2 extraction [skip ci]`).
 
 PackwrightX adds native SwiftUI iOS UI while reusing upstream C# processing engines through .NET 10 NativeAOT and a versioned C ABI. The target is a standalone ARM64, no-JIT IPA with local-only processing. Preserve desktop behavior, GPL-3.0 and attribution. Future RecompileX integration is a separate adapter. Never commit/upload game packages, credentials, signing profiles, or sensitive diagnostics. Commits include `[skip ci]`.
 

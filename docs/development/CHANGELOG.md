@@ -4,7 +4,7 @@ Chronological record of PackwrightX development work. Validation status distingu
 
 ## 2026-12-30 — Phase 2 PFS inspection and streaming extraction source
 
-- **Commit:** pending; exact source commit will be recorded by a documentation follow-up.
+- **Commit:** `92dca0fc412608ff6258010e9270d4e69aa746ef` (`Implement PackwrightX Phase 2 extraction [skip ci]`).
 - **Base:** `e8baba77d2fed4d96fba9039feb346aa20ed371a` (`ios-development` before this change).
 - **Affected files:** `native/PackwrightX.NativeAOT/Exports.cs`, `ios/NativeABI/PackwrightXNative.h`, `ios/PackwrightX/BackendClient.swift`, `ios/PackwrightX/ContentView.swift`, `ios/PackwrightX/DiagnosticLog.swift`, `src/Packwright.Pkg/Reader/PkgPackage.cs`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
 - **Rationale:** begin Phase 2 with the existing package engine, retain bounded streaming and cancellation, expose Files storage safely, and record the successful prior physical-device metadata test without claiming Phase 2 verification.
