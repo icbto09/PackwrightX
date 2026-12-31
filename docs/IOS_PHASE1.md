@@ -1,6 +1,6 @@
 # PackwrightX iOS Phase 1
 
-**Status:** NativeAOT publishing, unsigned SwiftUI/Xcode linking, and unsigned IPA packaging passed. No app signing, iPhone installation, or functional package test has run.
+**Status:** Phase 1 NativeAOT and unsigned app/IPA checks passed, and the user reports a successful physical-device metadata test (33.91 GB PRAGMATA FPKG, `PPSA02530`, format v3, 28 entries). Phase 2 source implementation is prepared but uncompiled and untested. No Apple signing or CI was run.
 
 **Branch and baseline:** `ios-development`, based on `f5d7c3bd7254d04638d281331a56ea3998f55080`.
 
@@ -25,7 +25,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Area | Finding | iOS treatment |
 | --- | --- | --- |
 | Package metadata | `Ps5PkgReader` and `PkgPackage` parse PKG headers, CNT entries, and segments using managed stream and binary-reading code. | The bridge calls `PkgPackage.Open` as-is for CNT-backed packages. Header-only retail FIH fallback remains outstanding. |
-| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The first `ios-arm64` publish completed without warnings after AOT-safe generic marshalling annotations. The full app and runtime parsing remain untested. |
+| Package and crypto engines | `Packwright.Pkg` is a .NET 10 class library with unsafe code, managed crypto, stream parsing, and PFS helpers. It has no explicit NuGet dependency. | Keep the existing engine. The prior ABI 1 `ios-arm64` publish completed without warnings after AOT-safe generic marshalling annotations. The user reports the ABI 1 metadata feature passed on a physical device; ABI 2 is uncompiled. |
 | Containers and UFS2 | `Packwright.Containers` uses `ZstdSharp.Port`; `Packwright.Core` references it and UFS2. `DriveIO` is explicitly Windows-only and P/Invokes `kernel32.dll` for raw device I/O. | Do not expose raw-device operations in the iOS app. Keep the existing desktop implementation intact. |
 | Core optional libraries | `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp` for image work. Core also contains network and console-transfer services. | The native boundary calls the package parser only. AOT output must confirm unused image/network code and native assets are trimmed cleanly. No remote lookup or transfer is part of the iOS flow. |
 | Intrinsics | CRC-32C checks `Sse42.X64.IsSupported` and has a table-based fallback. | ARM64 should take the managed fallback; confirm through ARM64 publish and a device package parse. |
@@ -34,7 +34,7 @@ The audit covered `src/Packwright.Core`, `src/Packwright.Pkg`, `src/Packwright.C
 | Dynamic loading and reflection | No explicit assembly loading or `Reflection.Emit` use was found in the audited backend directories. | The focused bridge JSON serialization uses a source-generated `JsonSerializerContext`. If Core services are added to the iOS closure later, analyze their serializer and reflection paths then. Keep all publish warnings visible. |
 | System.Drawing | No `System.Drawing` use was found in the audited backend directories. | No action for the metadata slice. |
 
-The source audit alone was not proof of NativeAOT compatibility. The first real `dotnet publish` for the initial Pkg reference closure has now completed without unresolved trimming/AOT warnings. No warnings were disabled. This does not establish runtime package parsing or SwiftUI app integration.
+The source audit alone was not proof of NativeAOT compatibility. The first real `dotnet publish` for the initial ABI 1 Pkg reference closure completed without unresolved trimming/AOT warnings. No warnings were disabled. A user-reported device metadata test followed; neither result establishes ABI 2 compatibility or extraction behavior.
 
 ## Build and toolchain
 
@@ -58,26 +58,32 @@ Toolchain observed on the Mac mini on 2026-12-30:
 - .NET SDK `10.0.405` is installed at `/Users/nickolaswoodfy/.dotnet`. `dotnet --version` and `--list-sdks` report `10.0.405`; `file` and `xcrun lipo -archs` identify its host executable as ARM64.
 - `security find-identity -v -p codesigning` reports zero valid code-signing identities.
 
-The NativeAOT-only stage and unsigned SwiftUI/Xcode app build passed. Framework binary SHA-256 is recorded in `TESTING.md`. The app Mach-O is arm64 with minimum iOS 17.0; the embedded framework Mach-O is arm64 with minimum iOS 12.2. `nm`/`otool` confirmed Swift references to both C ABI exports and the embedded `@rpath` dependency. The unsigned IPA has no `_CodeSignature` directory and requires a sideloading tool to re-sign before iOS installation. No signing identity or provisioning profile was configured.
+The prior ABI 1 NativeAOT-only stage and unsigned SwiftUI/Xcode app build passed. Framework binary SHA-256 is recorded in `TESTING.md`. The prior app Mach-O is arm64 with minimum iOS 17.0; its embedded framework Mach-O is arm64 with minimum iOS 12.2. `nm`/`otool` confirmed Swift references to the ABI 1 exports and embedded `@rpath` dependency. The unsigned IPA has no `_CodeSignature` directory and requires a sideloading tool to re-sign before iOS installation. No signing identity or provisioning profile was configured.
 
-The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming resume behavior. No signed archive/export, CI job, device run, or functional package test was run. One visible nonfatal Xcode warning remains because AppIntents metadata extraction is skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
+The `--unsigned-ipa` script was rerun and skipped native publish, framework packaging, Xcode app build, and IPA packaging, confirming prior resume behavior. No signed archive/export or CI job was run. The user has since reported successful physical-device metadata parsing; no ABI 2 build/device test is available yet. One visible nonfatal Xcode warning remains because AppIntents metadata extraction is skipped for an app without an AppIntents dependency; no diagnostic suppression was added.
 
-## Future interfaces
+## Phase 2 implementation in source (build/device validation pending)
+
+ABI 2 adds PFS file/directory inspection and opaque extraction start/progress/cancel/release operations. These operations call the existing `PkgPackage` reader and `ExtractTo` implementation; no second parser or desktop-engine rewrite was added. `ExtractTo` streams content with a 1 MiB transfer array and buffered streams, checks cancellation during file transfers, stages into a unique sibling folder and publishes only after successful completion. Staging cleanup failure is no longer silently swallowed.
+
+The app displays every metadata entry, allows file and destination-folder selection through Files, checks destination capacity with a 5%/128 MiB reserve, and exposes progress, smoothed transfer speed, ETA, cancel and diagnostic-log export. Source and destination security scopes remain held during operations; `NSFileCoordinator` coordinates package reads and holds the destination folder write during extraction. USB-C media is available through Files when iOS exposes the attached volume, but the external-provider path has not been device-tested. Unknown provider capacity fails closed.
+
+The content transfer is bounded, but index/metadata memory scales with the PFS file count. JSON responses are capped at 64 MiB; oversized results return a visible failure. Paging and performance measurements are not implemented. All Phase 2 changes are source-only until the user runs `~/packwrightx-build.sh`.
+
+## Future RecompileX interface
 
 Keep the current ABI versioned and avoid passing managed objects or Swift structs across it. The JSON response is suitable for initial metadata display and diagnostic capture.
 
-For extraction, add an opaque operation handle with a stream-oriented backend contract rather than requiring a copy of a large package into app storage. The storage adapter should own security-scoped URL access and destination coordination. Define explicit start/read/cancel/close operations, a cancellation token per operation, and a pollable progress record containing operation ID, phase, completed bytes, total bytes when known, and current item. Callbacks from a background native thread should not be required for the first version.
-
-Keep RecompileX behind a separate backend adapter and capability description. The app should call a stable package-operation interface; Packwright's current engine and a future RecompileX implementation can then report their supported operations independently. Do not make the first iOS package parser depend on an unimplemented RecompileX API.
+Keep RecompileX behind a separate backend adapter and capability description. The app should call stable package-operation concepts; Packwright's current engine and a future RecompileX implementation can report supported operations independently. Do not make the current iOS package path depend on an unimplemented RecompileX API or add networking.
 
 ## Licensing and handling
 
 The repository's GPL-3.0 license and existing third-party notices continue to apply. Preserve source attribution and provide the required corresponding source with any distributed binary. Before distributing an IPA beyond local development, review GPLv3's User Product and installation-information requirements for the intended distribution method. Never add sample game files, test packages, or user-selected package paths to Git, logs, or build artifacts.
 
-## Remaining Phase 1 work
+## Remaining work
 
 1. Select an authorized sideloading tool and re-sign the unsigned IPA outside the repository; no signing credentials belong in Git.
-2. Install on an ARM64 iPhone, parse a user-provided local package, and record path-free diagnostics, memory observations, and device/build identifiers.
+2. The user-reported metadata test is complete; record device/build identifiers if available and perform Phase 2 PFS/extraction/storage tests after the user's local build.
 3. Only when separately authorized, configure Apple signing and run the signed IPA workflow.
 4. Decide whether to connect the Core reader's header-only retail fallback after evaluating its additional AOT closure.
-5. Add streaming extraction, progress, cancellation, storage-provider integration, and RecompileX only after defining and validating their concrete contracts.
+5. Measure Phase 2 memory, throughput, cancellation cleanup, low-space/provider-capacity cases, and diagnostic export on device; RecompileX remains a later adapter phase.

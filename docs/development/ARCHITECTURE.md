@@ -3,64 +3,57 @@
 ## Current implementation
 
 ```text
-SwiftUI file importer
-  └─ security-scoped URL held for the synchronous backend call
-       └─ Swift BackendClient
-            └─ PackwrightXNative.framework (ARM64 .dylib, NativeAOT)
-                 └─ versioned C ABI, UTF-8 path and JSON response buffers
-                      └─ Packwright.Pkg.Reader.PkgPackage.Open
+SwiftUI file/folder importers (Files provider URLs)
+  └─ security-scoped access held for each operation
+       └─ Swift BackendClient (fixed-width C ABI values and UTF-8 JSON)
+            └─ PackwrightXNative.framework (.NET 10 NativeAOT, ARM64)
+                 └─ Packwright.Pkg.Reader.PkgPackage
+                      ├─ metadata and PFS index inspection
+                      └─ streaming ExtractTo with progress and cancellation
 ```
 
-The iOS frontend is SwiftUI and has no Avalonia dependency or managed runtime host. `native/PackwrightX.NativeAOT` targets `net10.0`, enables `PublishAot`, `PublishAotUsingRuntimePack`, and `NativeLib=Shared`, then exports C calling-convention functions via `UnmanagedCallersOnly`. `ios/NativeABI` supplies the public header, module map, and framework plist. The build packages the `ios-arm64` NativeAOT output as a framework for Xcode to link and embed. The first NativeAOT publish completed without warnings after replacing reflection-based Marshal calls with generic overloads and annotating constructor preservation in the generic memory-reader signatures. The Release Swift 6 app now compiles and links both C exports from the embedded ARM64 framework. The Xcode target adds `$(PROJECT_DIR)/Frameworks` to `FRAMEWORK_SEARCH_PATHS`; its runpath is `@executable_path/Frameworks`.
+The native app remains SwiftUI; the desktop Avalonia target and C# processing engines remain intact. The NativeAOT project directly references `src/Packwright.Pkg` and does not add Core, Containers, UFS2, or desktop UI dependencies. The package source is the only extraction engine. Processing, diagnostic logs, and output remain local.
 
-The C ABI currently provides `pwx_abi_version` and `pwx_pkg_read_metadata_json`. The metadata function takes a NUL-terminated UTF-8 path, caller-owned output buffer, capacity, and required-capacity pointer. It returns stable integer statuses and a UTF-8 JSON envelope. JSON is source-generated with `System.Text.Json` metadata. `nm -gU` confirmed `_pwx_abi_version` and `_pwx_pkg_read_metadata_json` in the framework. No managed object, Swift struct, or allocator-owned pointer crosses the boundary.
+## C ABI version 2
 
-The Swift layer decodes a package summary and selected metadata entries. Parsing is off the UI thread. The selected document URL's security scope is acquired and released around the native operation. Processing and logs remain local. App Support contains a rotating diagnostics log; package contents, selected paths, URLs, and exception messages are not persisted. Failure records contain a stable operation label and reflected error type. The detailed localized error may still be presented in the UI.
+`ios/NativeABI/PackwrightXNative.h` is the contract source. ABI 2 keeps the version and metadata functions, adds PFS file/directory inspection, and adds opaque extraction operation start/progress/cancel/release functions. Paths are NUL-terminated UTF-8; response buffers are caller-owned and report required capacity. JSON serialization is source-generated and capped at 64 MiB before serialization growth can exceed the cap. No managed object, Swift struct layout, or managed allocator pointer crosses the boundary.
 
-## Dependency decisions
+The extraction API returns an opaque `uint64` operation ID. Native code runs the existing synchronous engine on a worker task. Swift polls a compact progress response every 250 ms; it does not receive callbacks from a managed worker thread. The operation reports state, completed/total bytes, current package-relative item, and (on error) a UI-facing message/type. Swift releases only terminal operations. Cancellation is cooperative and checked between 1 MiB reads and before writes. Exceptions are returned to the UI; persistent logging records operation names and error types only.
 
-- NativeAOT directly references only `src/Packwright.Pkg/Packwright.Pkg.csproj` for the first slice. `PkgPackage.Open` reads CNT-backed package metadata and its handle is disposed after JSON projection.
-- The first bridge does not yet route the Core reader's header-only retail FIH fallback. Invalid/unreadable packages surface a structured error response.
-- The desktop app remains in `src/Packwright.App` with its current Avalonia target. No desktop project or processing engine was rewritten.
-- `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; `Packwright.Containers` references `ZstdSharp.Port`; Core also has optional network/console-transfer services. These are outside the first native project reference graph.
-- UFS2 includes Windows-only raw-device `kernel32.dll` imports. They remain available to desktop code and are not surfaced to iOS.
+`PkgPackage.ExtractTo` streams into a unique sibling staging folder and only moves it into the final destination after all files pass length checks. On failure/cancel it removes staging; if removal fails, it surfaces an aggregate error instead of silently hiding the cleanup failure. The output folder must not already exist. Metadata entry extraction remains the engine's existing optional `includeMetadata` feature; this UI currently extracts the indexed PFS files.
 
-## Interop and failure handling
+## iOS document storage and capacity
 
-`PackwrightXNative.h` is the C source of truth for function signatures and status values. ABI additions must be versioned, documented, and mirrored in Swift. The C boundary catches ordinary managed exceptions and returns the exception type/message in JSON with a nonzero backend status; it does not suppress AOT compiler warnings. Swift may show backend error text in the UI. Persistent diagnostics record only the operation and error type, and must not copy the JSON message, selected URL/path, or package data.
+SwiftUI uses the system importer for a package file and a folder. The destination may be chosen from Files, including an attached USB-C volume when iOS exposes it as a Files location. Swift holds security-scoped access for the source and selected folder through each operation and uses `NSFileCoordinator` for package reads and a destination-folder write held for the complete extraction. The coordinated URLs are passed to NativeAOT. A package-named child directory is created and existing destinations are rejected.
 
-## Build and packaging
+Apple's [directory-access guidance](https://developer.apple.com/documentation/uikit/providing-access-to-directories) specifies security-scoped access and coordinated file operations for locations chosen through the document picker. The application has no explicit network calls; a third-party/cloud Files provider may have its own network behavior, so offline tests should use on-device or USB storage.
 
-`scripts/build-ios-ipa.sh` remains the resumable build implementation. The Mac mini's user-facing build checkout is `~/Developer/PackwrightX`, outside the Codex workspace. `scripts/packwrightx-build.sh` is installed locally through `~/packwrightx-build.sh`; it fetches `origin/ios-development`, requires a clean worktree, refuses local-ahead/diverged history, fast-forwards only, then runs `bash scripts/build-ios-ipa.sh --unsigned-ipa`. It never resets or stashes. A token-owned atomic lock prevents concurrent launcher builds. The public invocation is `~/packwrightx-build.sh`.
+Before extraction, the app checks `volumeAvailableCapacityForImportantUsage` and falls back to `volumeAvailableCapacity`. It requires indexed file bytes plus `max(5%, 128 MiB)` reserve and fails closed if capacity is unavailable. The preflight is advisory: available space can change and provider behavior can differ during extraction. Files-provider and USB-C behavior is implemented through these system APIs but remains unverified on physical storage.
 
-Build stage fingerprints are layered. `BACKEND_FINGERPRINT` covers the NativeAOT project, the complete directly referenced `src/Packwright.Pkg` source/configuration tree, shared .NET build configuration, build script, and toolchain. `FRAMEWORK_FINGERPRINT` adds `ios/NativeABI`. `FRONTEND_FINGERPRINT` adds the SwiftUI source, Xcode project, export settings, and bundled license files. Generated `bin`, `obj`, `.build`, DerivedData, archive/app/framework outputs, and generated binaries are excluded. A SwiftUI-only source edit therefore changes frontend stages without changing NativeAOT inputs.
+The file payload path is streaming: the existing C# engine uses a 1 MiB transfer array and buffered streams instead of loading a game image into Swift or making a complete payload copy. This does not make total process memory constant: the PFS parser holds an inode/file/directory index, the bridge projects DTOs, and Swift decodes all entries. JSON is capped at 64 MiB and copies directly from the capped writer into the caller buffer; indexes over that response limit return an explicit error. Swift also holds the C output bytes and decoded values, so peak memory can exceed the 64 MiB response limit. Large-index memory is an outstanding measurement/design item.
 
-The existing local stage markers were created under the former combined fingerprint (`238d2bd5cc8e121ee249ab48079abfee99a0dc8b808aba082644a1d98e62dafd`). Because it cannot prove the new backend-only input set, the first user-started launcher run will likely publish NativeAOT once and seed the split marker. This one-time cache transition was not compiled in this work.
+## UI, diagnostics, and accessibility
 
-The launcher keeps local artifacts under `~/PackwrightX-Artifacts/{Latest,Previous-Builds,Logs}`. It streams build output to Terminal and a log. Only after the build and ZIP validation succeed does it stage an IPA, SHA-256 sidecar, and provenance record, then promote the new set to `Latest`; the former latest set moves to `Previous-Builds`. A failed compile does not rotate either directory. Filenames include the full commit and UTC timestamp. Provenance records the commit, command, unsigned status, build fingerprints, toolchain versions, and digest. The launcher opens `Latest` in Finder on success. Build logs and artifacts stay local; do not copy game files into this structure or the repository.
+All package metadata entries are shown; no `prefix(12)` cap remains. PFS files and directories are shown in a `List`. Extraction progress reports bytes, smoothed transfer speed, estimated remaining time, and the current package-relative item, with progress accessibility label/value and an explicit cancel action. Diagnostics can be exported through `fileExporter` to a user-selected Files destination. Logs exclude selected URLs/paths, package content, and exception messages; error details can be visible in the UI.
 
-The underlying script locates a user-local SDK under `$DOTNET_ROOT` or `$HOME/.dotnet` when `dotnet` is not on `PATH`. `DEVELOPMENT_TEAM` and a unique `BUNDLE_ID` are needed for its signed IPA path. The launcher exclusively selects unsigned IPA mode and does not configure signing. Build products and the generated framework are gitignored. Never add user packages, game files, signing material, or credentials to the repository.
+## Dependencies and compatibility boundaries
 
-The verified Mac installation is .NET SDK `10.0.405` at `/Users/nickolaswoodfy/.dotnet`, with an ARM64 Mach-O host. The first successful native build and framework evidence are recorded in the previous changelog entry. The app’s `otool -L` shows `@rpath/PackwrightXNative.framework/PackwrightXNative`; the embedded framework has only Apple system dependencies and no `libcoreclr` or `libhostfxr`. The app executable’s `LC_BUILD_VERSION` reports platform iOS, minimum 17.0, SDK 27.3; the framework executable reports platform iOS, minimum 12.2, SDK 27.3. The app and framework Info.plist minimum version is 17.0. The lower framework Mach-O minimum is compatible with the app’s iOS 17.0 deployment target.
+- `Packwright.Pkg` is the direct native project reference. Existing AOT-safe JSON source generation remains in use.
+- `Packwright.Core` references `BCnEncoder.Net` and `SkiaSharp`; Containers references `ZstdSharp.Port`; UFS2 has Windows-only raw-device `kernel32.dll` imports. These are not called by this iOS path.
+- `PkgPackage.Files` and `.Directories` use the existing inner PFS reader. That reader builds index structures proportional to package metadata; extracting file contents then uses the existing stream API.
+- Retail header-only FIH fallback is still not connected to the native bridge. Unsupported package forms must report real backend errors.
+- NativeAOT must remain the only managed deployment mode. No JIT/CoreCLR host or network requirement is added.
 
-`--unsigned-app-only` and `--unsigned-ipa` use code-signing-disabled Xcode build settings and separate resumable markers. The latter packages `Payload/PackwrightX.app` into `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`. This archive is deliberately unsigned and requires a sideloading signer before installation; it is not a directly installable IPA. No Apple signing identity or provisioning profile is configured. Xcode leaves one informational AppIntents metadata warning because this app does not use AppIntents; no Swift concurrency warnings/errors remain. Launch-screen and orientation metadata are generated for both iPhone and iPad.
+## Build and local artifacts
 
-Microsoft documents shared NativeAOT libraries and packaging iOS shared libraries in a framework; the static-library route is not selected. See [Create and consume custom frameworks](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ios-like-platforms/creating-and-consuming-custom-frameworks) and [Building native libraries](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/libraries).
+Use `~/packwrightx-build.sh` on the Mac mini. It updates only a clean `ios-development` checkout, invokes `scripts/build-ios-ipa.sh --unsigned-ipa`, and preserves resumable stages. `BACKEND_FINGERPRINT` covers NativeAOT and the complete referenced Pkg source/configuration closure; `FRAMEWORK_FINGERPRINT` adds `ios/NativeABI`; `FRONTEND_FINGERPRINT` adds SwiftUI/Xcode/export/license inputs. A SwiftUI-only edit should not invalidate NativeAOT. Local IPA, checksums, provenance, and logs stay under `~/PackwrightX-Artifacts/`; the new Phase 2 source has not yet been built to confirm this cache behavior. Do not run the launcher during static work because its normal path compiles.
 
-## Future interface design
+The Mac mini toolchain last verified 2026-12-30: .NET SDK 10.0.405 ARM64, Xcode 27.3 build 27C47, iOS SDK 27.3, Swift 6.4.4. The prior unsigned IPA was arm64, linked the framework, and had actual app Mach-O minimum iOS 17.0. Phase 2 changes require a new user-started local build before those facts can be claimed for ABI 2.
 
-### Streaming extraction and external storage
+## Future RecompileX seam
 
-Keep Swift responsible for document-provider URLs, security-scoped access, and destination coordination. Evolve the backend from path-only metadata calls to opaque operation handles and a stream/callback abstraction that can read/write without copying a multi-gigabyte package into app storage. Preserve bounded buffering and random-access needs of current parsers. The design is not implemented.
-
-### Cancellation and progress
-
-Prefer operation IDs with explicit start/cancel/close and pollable progress records. A record should report phase, completed bytes, known/unknown total bytes, and current item. Do not require arbitrary managed callbacks onto Swift threads until threading and lifetime rules are specified. Cancellation must be cooperative inside existing engine loops; the ABI alone cannot stop a synchronous operation safely.
-
-### RecompileX
-
-Place future RecompileX support behind a separate backend adapter and capability description. Keep the Swift UI dependent on stable operation/capability contracts rather than RecompileX internals. Packwright's current package engine and RecompileX should be independently selectable where features overlap. No RecompileX code or API dependency exists yet.
+Keep a separate backend adapter/capability contract for RecompileX. The UI should depend on stable package-operation concepts and report engine capabilities, not depend on either engine's internals. Preserve offline operation and keep optional adapters from forcing network calls. No RecompileX code or dependency is present yet.
 
 ## Licensing
 
-The repository's GPL-3.0 license and third-party attribution remain in force. The app bundles `LICENSE` and `THIRD_PARTY_NOTICES.md` into a legal view. Any binary distribution needs corresponding source and a review of GPLv3 User Product/install-information requirements for the chosen distribution method.
+GPL-3.0 and upstream/third-party attribution remain in force. Keep license notices with the app and review User Product/install-information requirements before distribution. Never commit package files, credentials, signing material, or sensitive diagnostics.

@@ -422,6 +422,7 @@ public sealed partial class PkgPackage : IDisposable
         string staging = root + ".extracting." + Guid.NewGuid().ToString("N");
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(staging);
             byte[] buffer = new byte[1024 * 1024];
             foreach (PkgFile file in files)
@@ -432,8 +433,12 @@ public sealed partial class PkgPackage : IDisposable
                 using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024);
                 using Stream input = OpenFile(file);
                 int read;
-                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                while (true)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    read = input.Read(buffer, 0, buffer.Length);
+                    if (read == 0) break;
+                    cancellationToken.ThrowIfCancellationRequested();
                     output.Write(buffer, 0, read);
                     done += read;
                     progress?.Report(new PkgExtractProgress(done, total, file.Path));
@@ -441,11 +446,22 @@ public sealed partial class PkgPackage : IDisposable
                 if (output.Length != file.Size) throw new EndOfStreamException($"'{file.Path}' ended early.");
             }
             if (includeMetadata) WriteMetadataEntries(staging, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(staging, root);
         }
-        catch
+        catch (Exception extractionError)
         {
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (IOException) { }
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            }
+            catch (Exception cleanupError)
+            {
+                throw new AggregateException(
+                    "Extraction failed and the partial output folder could not be removed.",
+                    extractionError,
+                    cleanupError);
+            }
             throw;
         }
     }

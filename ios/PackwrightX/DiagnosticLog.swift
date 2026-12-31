@@ -11,21 +11,26 @@ enum DiagnosticLog {
         write("ERROR", "\(operation) failed (error type: \(errorType))")
     }
 
+    static func exportData() throws -> Data {
+        try queue.sync {
+            let logURL = try currentLogURL()
+            if FileManager.default.fileExists(atPath: logURL.path) {
+                return try Data(contentsOf: logURL)
+            }
+            let emptyLog = Data()
+            try emptyLog.write(to: logURL, options: .atomic)
+            return emptyLog
+        }
+    }
+
     static func write(_ level: String, _ message: String) {
         queue.sync {
             let line = "\(ISO8601DateFormatter().string(from: Date())) [\(level)] \(message)\n"
             guard let data = line.data(using: .utf8) else { return }
 
             do {
-                let directory = try FileManager.default.url(
-                    for: .applicationSupportDirectory,
-                    in: .userDomainMask,
-                    appropriateFor: nil,
-                    create: true
-                ).appendingPathComponent("PackwrightX", isDirectory: true)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-                let logURL = directory.appendingPathComponent("diagnostics.log")
+                let logURL = try currentLogURL()
+                let directory = logURL.deletingLastPathComponent()
                 if FileManager.default.fileExists(atPath: logURL.path) {
                     let values = try logURL.resourceValues(forKeys: [.fileSizeKey])
                     if (values.fileSize ?? 0) > maximumLogSize {
@@ -48,5 +53,16 @@ enum DiagnosticLog {
                 systemLog.error("Could not write diagnostics.log (error type: \(errorType, privacy: .public))")
             }
         }
+    }
+
+    private static func currentLogURL() throws -> URL {
+        let directory = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        ).appendingPathComponent("PackwrightX", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("diagnostics.log")
     }
 }

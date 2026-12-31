@@ -1,63 +1,60 @@
 # Roadmap
 
-## Phase 1 — Native foundation and package metadata (active)
+## Phase 1 — native foundation and metadata
 
 ### Complete
 
-- Create `ios-development` from baseline `f5d7c3bd7254d04638d281331a56ea3998f55080`.
-- Audit Core, Pkg, Containers, UFS2, desktop UI boundary, and project dependencies.
-- Add SwiftUI app shell, versioned C ABI, .NET 10 NativeAOT shared-framework project, local persistent diagnostics, bundled license notices, and resumable single-script workflow.
-- Add permanent development docs and session rules.
-- Install and verify .NET 10 ARM64 SDK; complete the initial `ios-arm64` NativeAOT publish with no remaining warnings.
-- Package and inspect the ARM64 framework; verify both ABI exports, system-only dependencies, and successful resume skips.
-- Compile/link the Release SwiftUI app with signing disabled; verify the app imports both C exports and embeds the framework.
-- Add and exercise resumable unsigned app/IPA stages without configuring signing.
-- Add the local `~/packwrightx-build.sh` launcher, safe clean-tree fast-forward, backend/framework/frontend fingerprints, local artifact rotation, checksums, and provenance. The first launcher build remains a user action.
-- Move the user-facing build checkout outside the protected Codex workspace to `~/Developer/PackwrightX`, preserve Git history and ignored build caches, and verify the home launcher help path.
+- Establish `ios-development` from baseline `f5d7c3bd7254d04638d281331a56ea3998f55080`; preserve GPL licensing, upstream attribution and existing desktop C# projects.
+- Add SwiftUI, .NET 10 NativeAOT ARM64 framework and versioned C ABI; build and link ABI 1 without unresolved AOT diagnostics; verify prior unsigned IPA architecture, system dependencies, and actual app Mach-O iOS 17.0 minimum.
+- Establish persistent docs, path-free diagnostics and a resumable single-script build flow with separate backend/framework/frontend fingerprints.
+- Install the local launcher and relocate the Mac mini checkout to `~/Developer/PackwrightX`; retain local history and build caches.
+- User reports successful physical-device package metadata parsing: a 33.91 GB PRAGMATA FPKG (`PPSA02530`), format v3 and 28 entries with filenames, sizes and encryption flags. Device/build details are not supplied. This verifies the metadata feature, not Phase 2.
 
-### Outstanding, priority order
+### Still tracked
 
-1. Select a sideloading tool and re-sign the generated unsigned IPA outside the repository. iOS cannot install this archive as-is.
-2. Install on an ARM64 iPhone and parse a user-provided CNT-backed package; record memory and failure behavior.
-3. Do not configure Apple signing or run the signed IPA workflow until the user explicitly authorizes those steps.
-4. Decide whether to wire header-only retail FIH parsing through an AOT-safe lower-level seam.
-5. Define stream/storage operation contracts and prototype bounded read/write without changing desktop behavior.
-6. When the user starts the launcher, verify its first real run, archive/checksum/provenance output, and stage-resume results. The current implementation has static evidence only.
+- The Phase 2 edits are uncompiled. Phase 1's ABI 1 build evidence remains historical evidence for ABI 1.
+- Record device model, iOS version, app/build ID and diagnostic evidence when available; do not store user package data.
+- Decide whether to wire the header-only retail FIH fallback through a small AOT-safe seam.
 
-### Phase 1 completion criteria
+## Phase 2 — PFS inspection and extraction
 
-- NativeAOT publish completes for `ios-arm64` with no unresolved compatibility warnings or suppressed diagnostics. **Complete.**
-- Framework exports match the C header and have no JIT/CoreCLR dependency. **Complete.**
-- Unsigned SwiftUI app links against the framework and the unsigned IPA contains the embedded arm64 framework. **Compile/package complete; directly installable signature and runtime parse remain unverified.**
-- A device run parses real local package metadata, surfaces malformed input faithfully, and persists diagnostics.
-- A device run parses real local package metadata, surfaces malformed input faithfully, and persists diagnostics.
-- Desktop source/build behavior remains unchanged; license notices and source provenance are preserved.
-- Build steps, output identifiers, blockers, and evidence are current in this directory.
+### Source implementation prepared
 
-## Phase 2 — Package inspection and streaming workflows
+- Version the C ABI to 2; expose full PFS index inspection plus opaque start/progress/cancel/release extraction operations.
+- Reuse `PkgPackage.Files`, `.Directories`, `OpenFile`, and `ExtractTo`; do not add a second parser/extractor.
+- Use 1 MiB streamed payload transfer, cancellation checks during long-file reads, staging then atomic directory publication, and surfaced cleanup errors.
+- Provide Files file/folder selection, a package-named output folder, capacity preflight with a 5% or 128 MiB reserve, progress, smoothed speed, ETA, cancellation, and diagnostic log export.
+- Display all package metadata entries and all indexed PFS files/directories. Cap JSON serialization at 64 MiB; document that index and decoded entry memory scales with file count.
+- Keep the local launcher and build fingerprints unchanged; no source package or output artifacts enter Git.
 
-- Broaden metadata and details coverage after Phase 1 AOT evidence.
-- Add opaque operation handles, streaming source/destination access, progress polling, cancellation, and cleanup.
-- Validate external file-provider URLs and app sandbox/storage limits.
-- Completion requires large-file/device testing, recoverable cancellation, and no hidden full-file copies or file-handle leaks.
+### Remaining implementation validation / completion criteria
+
+1. User runs `~/packwrightx-build.sh`; resolve visible AOT/Swift/concurrency errors without suppression and verify ABI 2 symbols, ARM64, framework dependencies, and actual app Mach-O minimum.
+2. Test import and PFS inspection on device, including a package with a large file index; measure memory and ensure the response limit is clear and actionable.
+3. Extract to internal Files and an attached USB-C Files destination; verify content and folder publication, throughput, progress/ETA and provider capacity behavior.
+4. Cancel during a large file and confirm bounded response time and removal of staging. Exercise insufficient space, unknown provider capacity, write failure, preexisting output folder and cleanup failure where practical.
+5. Export diagnostics through Files and inspect that no local path, package content or exception text is present.
+6. Record exact build/device IDs, diagnostic evidence, memory measurements, failures and regressions in `TESTING.md` and related docs.
+
+The phase is **not build-ready as a verified binary**. It is ready for the user's next local build. External storage, runtime extraction, cancellation, cleanup and memory remain unverified.
 
 ## Phase 3 — RecompileX adapter
 
-- Specify backend capability and operation contracts first.
-- Implement a separate adapter without coupling SwiftUI to Packwright or RecompileX internals.
-- Preserve local-only processing and selectable engine behavior where capabilities overlap.
-- Completion requires independently verified backend behavior, diagnostics, and compatibility with the app's stable ABI.
+- Define a stable capability/operation contract before implementation.
+- Keep a separate RecompileX adapter; do not couple SwiftUI to engine internals.
+- Preserve local-only processing and avoid adding network requirements.
+- Completion requires independently verified backend behavior, error/progress/cancellation support and device tests.
 
-## Phase 4 — Release readiness
+## Phase 4 — release readiness
 
-- Complete GPLv3 source/install-information review for the selected IPA distribution method.
-- Establish reproducible signing/export instructions without committing credentials.
-- Complete device regression, memory, error, and supported-file coverage; document supported limits.
-- No release claim until required device and licensing checks have evidence.
+- Review GPLv3 source and installation-information obligations for the selected distribution path.
+- Document authorized signing/sideloading steps without committing credentials or profiles.
+- Complete device regressions for supported formats, storage, failure cleanup, memory and diagnostics.
+- Do not describe an unsigned IPA as installable; require a re-signer before installation.
 
-## Non-goals until separately approved
+## Constraints
 
-- No CI or full application build without explicit user approval.
-- No Apple signing setup or signed IPA workflow until NativeAOT validates and the user explicitly authorizes those steps. Unsigned IPA packaging remains permitted.
-- No game files, credentials, signing keys, or private provisioning data in Git or logs.
-- No rewrite of upstream desktop processing code merely to avoid an AOT warning; investigate and document the smallest compatible seam first.
+- No build or CI without user authorization. The user currently intends to run builds with the local launcher; do not start it from Codex.
+- No Apple signing configuration unless separately authorized.
+- Never commit game files, credentials, signing keys, provisioning profiles, user data or sensitive diagnostic output.
+- Keep the existing resumable single script and artifact caches; do not invalidate NativeAOT for Swift-only changes.

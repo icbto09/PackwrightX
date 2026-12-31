@@ -50,11 +50,11 @@ This file separates inspected facts from hypotheses and untested work. Evidence 
 
 ## Assumptions and unverified risks
 
-- The initial `Packwright.Pkg` NativeAOT closure and SwiftUI-to-framework link build without unresolved compiler/AOT diagnostics. Runtime metadata calls and optional package operations remain unverified.
-- The generated unsigned app and IPA have not been installed on hardware. Apple signing and signed export behavior remain unverified.
-- The Swift 6 app module was type-checked and linked against the generated framework. No Swift concurrency diagnostics remain; no runtime or device behavior has been observed.
-- iOS security-scoped access plus the framework's file APIs should permit reading selected URLs; device/provider behavior remains unverified.
-- File sizes, memory use, and response sizing have not been measured against real packages.
+- The prior ABI 1 `Packwright.Pkg` NativeAOT closure and SwiftUI framework link compiled successfully. ABI 2 source and its expanded AOT closure remain uncompiled.
+- The user reports an installed app successfully parsed metadata on a physical device. Device/build IDs were not provided. Phase 2 file inspection/extraction has no device evidence yet.
+- Swift source for ABI 2 has not been type-checked. Concurrency warnings/errors and native symbol resolution are unknown until the user's next launcher build.
+- File import metadata parsing worked on the user's device. Folder writing, long-lived security-scoped access, file-provider coordination and USB-C writes remain untested.
+- PFS index size, app memory, extraction speed, cancellation latency, capacity accuracy and provider-specific behavior have not been measured.
 
 ## Unsuccessful approaches and causes
 
@@ -125,3 +125,27 @@ No runtime or memory performance has been measured. Metadata parsing opens a pac
 ### Assessment
 
 The old path was inside a protected Codex workspace and is consistent with the reported Terminal access error. Moving the user-facing checkout to `~/Developer/PackwrightX` avoids that location without granting Terminal Full Disk Access or changing ACLs. A user-started normal launcher run remains the final verification of Git fetch/fast-forward and build access.
+
+## Phase 2 source review and user-reported metadata test — 2026-12-30
+
+### User-reported device evidence
+
+- The user reports a physical iPhone opened a 33.91 GB PRAGMATA FPKG, content ID `PPSA02530`, identified format version 3, and returned 28 metadata entries including names, sizes and encryption flags.
+- This is successful Phase 1 metadata evidence only. The device model, iOS version, app build ID/hash and diagnostic export were not included in the report. Do not attach the result to the uncompiled Phase 2 ABI 2 source.
+
+### Verified source facts (not compiled in this phase)
+
+- Existing `PkgPackage.Files` and `.Directories` expose the inner PFS index. `OpenFile(PkgFile)` provides streams, and `ExtractTo` already writes files one at a time. It uses a 1 MiB transfer array and buffered file streams; it does not load the multi-gigabyte payload into a Swift buffer.
+- The PFS index is built in memory and scales with entry count. ABI 2 also projects all files/directories to JSON and Swift decodes them. A 64 MiB capped JSON writer bounds response serialization; it does not make the PFS index/decoded object graph constant-memory. Oversized responses return status 6. No paging is implemented.
+- `ExtractTo` stages output beside the final directory and moves the staging folder into place only after successful extraction. It requires the final directory not to exist.
+- The engine previously checked cancellation only between files and swallowed an `IOException` if staging cleanup failed. Phase 2 source now checks cancellation before/after each 1 MiB read and wraps extraction plus cleanup errors in `AggregateException` if cleanup also fails. Neither behavior has runtime validation yet.
+- `BackendClient` holds the package scope and coordinates package reads. The UI holds package and destination scopes through extraction completion; a coordinated destination-folder write is held until the NativeAOT operation reaches terminal state. The Files folder importer allows the user to select locations exposed by Files, including external USB-C storage when present; no physical USB-C test was run.
+- Storage preflight requires the indexed payload bytes plus `max(5%, 128 MiB)`. It fails closed when both capacity resource values are unavailable. This is a preflight check, not a guarantee that capacity cannot change during extraction.
+- Swift shows every metadata entry and a lazy `List` of PFS directories/files. It polls extraction progress at 250 ms, estimates smoothed throughput and remaining time, and can request cancellation. Diagnostic export uses the existing 2 MB rotated path-free log and the system file exporter. These are source observations only.
+- ABI 2 functions are declared in the C header and mirrored in Swift. The NativeAOT ABI version constant was changed to 2. Symbol export, AOT support for worker tasks, actual Swift import/link, and all framework properties remain unverified until compiled.
+
+### Unsuccessful approaches / limitations
+
+- No new Phase 2 runtime approach has yet failed because compilation/device work was explicitly deferred to the user. Treat provider support and UI/API behavior as untested, not as successful merely because the source is present.
+- An initial inspection implementation would have serialized a full response and checked its size after allocating it. Source review identified that this did not enforce a response-memory ceiling. It was replaced by a capped `IBufferWriter<byte>` that stops JSON serialization at 64 MiB and copies directly from the writer into the caller buffer. The native serializer buffer and C output buffer can each be up to 64 MiB; Swift's response bytes/Data and decoded values add further transient memory. The PFS index/DTO projections also scale with entry count, and no large-index benchmark exists.
+- Apple's directory-picker guidance requires coordinated file operations in addition to security-scoped access. The first Phase 2 draft relied only on the scope and direct paths; this was corrected to coordinate reads and hold a coordinated write over the destination folder during extraction. This is source-reviewed and still needs file-provider/USB-C device validation.

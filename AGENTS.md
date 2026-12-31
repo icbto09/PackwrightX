@@ -17,6 +17,8 @@ Before finishing any meaningful code change, test, build, or technical discovery
 Keep verified results, assumptions, and untested work distinct. Include exact commit hashes and build identifiers when available. Preserve detailed evidence in the supporting files and keep `STATUS.md` short. Update documentation alongside changes, not as an afterthought in a later phase.
 
 - Diagnostic logs must not persist selected file URLs/paths, exception messages, package contents, or other user data. Log stable operation names and error types only; detailed errors may be shown in the UI without copying them to persistent diagnostics.
+- For iOS Files/document-provider URLs, hold security-scoped access for the complete operation and use coordinated file reads/writes where the provider requires it. Do not describe USB-C/File Provider support as verified until a physical-device test records the device, iOS version, destination, and outcome.
+- Keep extraction payload transfers bounded and cancellable. Record separately any memory that scales with package filesystem indexes, DTO projection, or decoded UI metadata; do not claim whole-process constant memory without measurements.
 - Resumable build fingerprints must hash the complete source and project input closure for each build stage, including referenced backend project sources, while pruning generated directories (`bin`, `obj`, `.build`, `DerivedData`, and equivalent output folders) and excluding generated binaries.
 
 ## Build, CI, and data handling

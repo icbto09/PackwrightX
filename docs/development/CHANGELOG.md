@@ -2,6 +2,17 @@
 
 Chronological record of PackwrightX development work. Validation status distinguishes static checks from builds and device results. Never include game files or secrets in this log.
 
+## 2026-12-30 — Phase 2 PFS inspection and streaming extraction source
+
+- **Commit:** pending; exact source commit will be recorded by a documentation follow-up.
+- **Base:** `e8baba77d2fed4d96fba9039feb346aa20ed371a` (`ios-development` before this change).
+- **Affected files:** `native/PackwrightX.NativeAOT/Exports.cs`, `ios/NativeABI/PackwrightXNative.h`, `ios/PackwrightX/BackendClient.swift`, `ios/PackwrightX/ContentView.swift`, `ios/PackwrightX/DiagnosticLog.swift`, `src/Packwright.Pkg/Reader/PkgPackage.cs`, `AGENTS.md`, `docs/IOS_PHASE1.md`, and all seven `docs/development/` files.
+- **Rationale:** begin Phase 2 with the existing package engine, retain bounded streaming and cancellation, expose Files storage safely, and record the successful prior physical-device metadata test without claiming Phase 2 verification.
+- **Changes:** ABI 2 adds full PFS file/directory inspection and opaque extraction start/progress/cancel/release operations. Swift displays every metadata entry, all PFS paths, destination capacity checks, progress/speed/ETA, cancellation and diagnostic export. Files URLs use security scopes and `NSFileCoordinator` around reads plus a destination-folder write held during extraction. Existing `PkgPackage.ExtractTo` retains staging/publish behavior, checks cancellation around each 1 MiB read, and reports cleanup failures. JSON output is capped at 64 MiB; total memory still scales with the PFS index/DTO/UI entries. The local launcher and build script are unchanged.
+- **Device evidence:** the user reports a physical-device parse of 33.91 GB PRAGMATA FPKG (`PPSA02530`), format v3, and 28 entries with filenames, sizes and encryption flags. Device/iOS/build identifiers were not supplied. This validates the prior metadata feature only.
+- **Validation:** source review and documentation consistency only. `git diff --check` passed. No .NET publish, NativeAOT/Xcode build, IPA packaging, CI, storage-provider test, extraction/cancellation test, or memory measurement was started. ABI 2 symbol/link/AOT and all runtime behavior remain unverified for the user's local launcher build.
+- **Readiness:** source is prepared for the user's first Phase 2 build with `~/packwrightx-build.sh`; this is not a verified binary. External USB-C, capacity reporting, throughput, ETA, cancellation cleanup and diagnostic export remain device-test items.
+
 ## 2026-12-30 — Correct relocated checkout remote and record Terminal access evidence
 
 - **Commit:** `a30a8934a750ab5970bb7711a1f663578ddb9065` (`Document PackwrightX terminal checkout fix [skip ci]`).

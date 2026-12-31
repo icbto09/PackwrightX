@@ -2,7 +2,9 @@
 
 ## Current result
 
-**NativeAOT publish, unsigned SwiftUI/Xcode build, and unsigned IPA packaging passed.** The Swift app links the ARM64 NativeAOT framework and both C ABI functions. App Mach-O minimum iOS version is 17.0; the embedded framework Mach-O minimum is 12.2. The IPA has no code signature and is not directly installable until a sideloading tool re-signs it. No device installation or functional package test has run.
+**User-reported Phase 1 physical-device metadata test passed.** The user reports opening a 33.91 GB PRAGMATA FPKG (`PPSA02530`), identifying format version 3, and receiving 28 metadata entries with filenames, sizes, and encryption flags. Device model, iOS version, app/build identifier, and diagnostic export were not supplied, so they are not inferred here.
+
+**Phase 2 source is uncompiled and untested.** ABI 2 adds PFS inspection and extraction operations, but no compilation, build, CI, storage-provider test, or extraction test was initiated in this session. Earlier NativeAOT, unsigned SwiftUI/Xcode linking, and unsigned IPA results below refer to the prior ABI 1 source. The prior unsigned IPA requires re-signing before iOS installation.
 
 ## Toolchain — 2026-12-30
 
@@ -19,7 +21,7 @@
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Framework architecture | Passed | `file` and `xcrun lipo -archs` report arm64. |
-| C exports | Passed | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. |
+| C exports | Passed for prior ABI 1 build | `nm -gU` reports `_pwx_abi_version` and `_pwx_pkg_read_metadata_json`. ABI 2 exports are unbuilt/unverified. |
 | Framework install ID | Passed | `otool -D`: `@rpath/PackwrightXNative.framework/PackwrightXNative`. |
 | Framework dependencies | Passed | Apple system libraries/frameworks only; no CoreCLR/hostfxr. All listed dependencies are present in the iOS 27.3 SDK. |
 | Framework plist | Passed | `plutil -lint`; Info.plist minimum is iOS 17.0. |
@@ -59,13 +61,34 @@ Generated archive: `.build/ios-arm64/unsigned-export/PackwrightX-unsigned.ipa`.
 | Embedded framework SHA-256 | `9416bd36b5549f634a5d352f7a24f652cb30d8878ef08fe884ce0f4152589030` |
 | Unsigned IPA SHA-256 | `c0a66013c6855a13e07222e2fd818bc71ea9e30b0762440f3a3c73d8123bd1e5` |
 
-## Not performed
+## Phase 1 physical device metadata test — user-reported
+
+| Check | Result | Evidence supplied by user |
+| --- | --- | --- |
+| Local package open and metadata parse | Passed | A 33.91 GB PRAGMATA FPKG, content ID `PPSA02530`, opened on a physical device. |
+| Format version | Passed | UI/backend reported version 3. |
+| Metadata completeness | Passed | 28 metadata entries returned, including filenames, sizes, and encryption flags. |
+| Device/build evidence | Not supplied | Model, iOS release, app build identifier/hash, and log export are unknown. |
+
+This report validates the prior metadata feature only. It is not evidence for the current Phase 2 source, PFS extraction, USB-C storage, cancellation, capacity checks, or memory behavior. No package data is stored in this repository.
+
+## Phase 2 validation still outstanding
+
+- No NativeAOT build, Swift/Xcode build, IPA packaging, or CI was run after adding ABI 2.
+- No physical-device PFS inspection or extraction test; no internal-storage or USB-C Files destination test.
+- No measured peak memory, throughput, ETA accuracy, cancellation latency, staging cleanup, file-provider coordination, or storage-capacity behavior.
+- Diagnostic-log export has source implementation only; no Files export/open test.
+- `PkgPackage.ExtractTo` now checks cancellation per 1 MiB transfer and reports cleanup failure. This is source-reviewed only, not runtime evidence.
+
+The next validation is the user's own `~/packwrightx-build.sh` run. Record its commit/build identifier, architecture, symbols, framework dependencies, actual Mach-O minimum iOS version, compiler diagnostics, device/iOS versions, and operation results before calling Phase 2 verified.
+
+## Historical Phase 1 checks not performed at the time
 
 - No Apple signing, provisioning, signed IPA export, or CI.
-- No iPhone installation, app launch on hardware, package metadata call at runtime, memory measurement, or functional/regression test.
+- No automated regression suite, memory measurement, or extraction test.
 - No user package or game file was used or added to Git.
 
-The app and framework compile/link and archive checks pass. Readiness for functional testing is conditional on a sideload tool re-signing the unsigned IPA; device behavior remains unverified.
+The prior app and framework compile/link and archive checks passed. The user-reported Phase 1 metadata test is successful; Phase 2 readiness remains conditional on a local build and the storage/extraction device checks above.
 
 ## Local launcher — 2026-12-30
 
